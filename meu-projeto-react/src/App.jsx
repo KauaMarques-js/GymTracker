@@ -1,9 +1,290 @@
-import React from 'react';
-import Home from './Views/Home';
+import React, { useState, useCallback, useMemo } from 'react';
+import { CalendarDays } from 'lucide-react';
+import { useAuth } from './hooks/useAuth';
+import { useWorkouts } from './hooks/useWorkouts';
+import { useRoutine } from './hooks/useRoutine';
+import { usePwa } from './hooks/usePwa';
+import { exportWorkoutsJSON } from './services/workoutStorage';
+import { getLocalDateString, getWorkoutsByDate } from './domain/workout';
+import AuthScreen from './components/AuthScreen';
+import Header from './components/Header';
+import KpiGrid from './components/KpiGrid';
+import RoutineBoard from './components/RoutineBoard';
+import ProgressChart from './components/ProgressChart';
+import WorkoutForm from './components/WorkoutForm';
+import RestTimer from './components/RestTimer';
+import WorkoutHistory from './components/WorkoutHistory';
+import MobileNav from './components/MobileNav';
+import Toast from './components/Toast';
 
 function App() {
+  const { user, loading: authLoading, isConfigured, signIn, signUp, signOut } = useAuth();
+  const [guestMode, setGuestMode] = useState(false);
+
+  const activeUserId = user?.id ?? null;
+
+  const {
+    workouts,
+    storageError,
+    syncStatus,
+    addWorkout,
+    updateWorkout,
+    deleteWorkout,
+    importWorkouts,
+  } = useWorkouts(activeUserId);
+
+  const {
+    routine,
+    routineStorageError,
+    setDayTitle,
+    addRoutineExercise,
+    removeRoutineExercise,
+    moveRoutineExercise,
+    copyDayRoutine,
+    loadStarterTemplate,
+    replaceRoutine,
+  } = useRoutine(activeUserId);
+
+  const { canInstall, isOnline, promptInstall } = usePwa();
+
+  const [editingWorkout, setEditingWorkout] = useState(null);
+  const [activeTab, setActiveTab] = useState('routine');
+  const [toast, setToast] = useState(null);
+
+  const todayIso = getLocalDateString();
+  const todayWorkouts = useMemo(
+    () => getWorkoutsByDate(workouts, todayIso),
+    [workouts, todayIso]
+  );
+
+  const showToast = useCallback((message, type = 'success') => {
+    setToast({ message, type });
+  }, []);
+
+  const handleInstall = useCallback(async () => {
+    const accepted = await promptInstall();
+    if (accepted) {
+      showToast('Gym Tracker instalado!');
+    }
+  }, [promptInstall, showToast]);
+
+  const handleLogFromRoutine = useCallback(
+    (payload) => {
+      const res = addWorkout(payload);
+      if (res.ok) {
+        showToast(`${payload.exercise} (${payload.weight} kg) salvo no histórico!`);
+      }
+      return res;
+    },
+    [addWorkout, showToast]
+  );
+
+  const handleFormSubmit = useCallback(
+    (payload) => {
+      if (editingWorkout) {
+        const res = updateWorkout(editingWorkout.id, payload);
+        if (res.ok) {
+          setEditingWorkout(null);
+          showToast('Treino atualizado com sucesso.');
+        }
+        return res;
+      }
+
+      const res = addWorkout(payload);
+      if (res.ok) {
+        showToast('Treino registrado com sucesso.');
+      }
+      return res;
+    },
+    [editingWorkout, addWorkout, updateWorkout, showToast]
+  );
+
+  const handleEdit = useCallback((workout) => {
+    setEditingWorkout(workout);
+    setActiveTab('train');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  const handleDelete = useCallback(
+    (id) => {
+      deleteWorkout(id);
+      if (editingWorkout?.id === id) {
+        setEditingWorkout(null);
+      }
+      showToast('Treino removido.');
+    },
+    [deleteWorkout, editingWorkout, showToast]
+  );
+
+  const handleExport = useCallback(() => {
+    const json = exportWorkoutsJSON(workouts, routine);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `gym-tracker-backup-${getLocalDateString()}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    showToast('Backup (treinos + rotina) exportado em JSON.');
+  }, [workouts, routine, showToast]);
+
+  const handleImportFile = useCallback(
+    async (file) => {
+      try {
+        const text = await file.text();
+        const res = importWorkouts(text);
+        if (!res.ok) {
+          showToast(res.error, 'error');
+          return;
+        }
+        if (res.routine) {
+          replaceRoutine(res.routine);
+        }
+        const skippedNote =
+          res.skippedCount > 0 ? ` (${res.skippedCount} inválidos ignorados)` : '';
+        const routineNote = res.routine ? ' e rotina restaurada' : '';
+        showToast(`${res.addedCount} treino(s) importado(s)${routineNote}${skippedNote}.`);
+      } catch {
+        showToast('Não foi possível ler o arquivo selecionado.', 'error');
+      }
+    },
+    [importWorkouts, replaceRoutine, showToast]
+  );
+
+  if (authLoading) {
+    return (
+      <main className="auth-page">
+        <p style={{ color: 'var(--text-muted)' }}>Carregando sua conta...</p>
+      </main>
+    );
+  }
+
+  if (isConfigured && !user && !guestMode) {
+    return (
+      <AuthScreen
+        onSignIn={signIn}
+        onSignUp={signUp}
+        onContinueLocal={() => setGuestMode(true)}
+      />
+    );
+  }
+
+  const combinedError = storageError || routineStorageError;
+
   return (
-    <Home />
+    <>
+      <div className="app-container">
+        <Header
+          workoutsCount={workouts.length}
+          onExport={handleExport}
+          onImportFile={handleImportFile}
+          canInstall={canInstall}
+          onInstall={handleInstall}
+          isOnline={isOnline}
+          user={user}
+          isCloudConfigured={isConfigured}
+          syncStatus={syncStatus}
+          onOpenAuth={() => setGuestMode(false)}
+          onSignOut={async () => {
+            await signOut();
+            setGuestMode(false);
+            showToast('Você saiu da sua conta.');
+          }}
+        />
+
+        {combinedError && (
+          <div className="alert-banner" role="alert">
+            Aviso de armazenamento: {combinedError}
+          </div>
+        )}
+
+        <div className={`mobile-section ${activeTab === 'progress' ? 'is-active' : ''}`}>
+          <KpiGrid workouts={workouts} />
+        </div>
+
+        <main className="dashboard-grid">
+          <div className="main-column">
+            <div className={`mobile-section ${activeTab === 'routine' ? 'is-active' : ''}`}>
+              <RoutineBoard
+                routine={routine}
+                workouts={workouts}
+                onLogWorkout={handleLogFromRoutine}
+                onSetDayTitle={setDayTitle}
+                onAddExercise={addRoutineExercise}
+                onRemoveExercise={removeRoutineExercise}
+                onMoveExercise={moveRoutineExercise}
+                onCopyDay={copyDayRoutine}
+                onLoadStarter={() => {
+                  loadStarterTemplate();
+                  showToast('Modelo ABC (Seg–Sex) carregado!');
+                }}
+              />
+            </div>
+
+            <div className={`mobile-section ${activeTab === 'progress' ? 'is-active' : ''}`}>
+              <ProgressChart workouts={workouts} />
+            </div>
+          </div>
+
+          <div className="side-column">
+            <div className={`mobile-section ${activeTab === 'train' ? 'is-active' : ''}`}>
+              <WorkoutForm
+                workouts={workouts}
+                editingWorkout={editingWorkout}
+                onSubmit={handleFormSubmit}
+                onCancelEdit={() => setEditingWorkout(null)}
+              />
+            </div>
+
+            <div
+              className={`mobile-section ${
+                activeTab === 'routine' || activeTab === 'train' ? 'is-active' : ''
+              }`}
+            >
+              <RestTimer />
+            </div>
+
+            {todayWorkouts.length > 0 && (
+              <div className={`mobile-section ${activeTab === 'train' ? 'is-active' : ''}`}>
+                <section className="panel today-card" aria-label="Registrados hoje">
+                  <div className="today-card-header">
+                    <h2 className="panel-title" style={{ fontSize: '1rem' }}>
+                      <CalendarDays size={18} className="panel-title-icon" aria-hidden="true" />
+                      Registrados Hoje ({todayWorkouts.length})
+                    </h2>
+                  </div>
+                  <ul className="today-list">
+                    {todayWorkouts.map((item) => (
+                      <li key={item.id} className="today-item tabular-nums">
+                        <span className="today-item-name">{item.exercise}</span>
+                        <span className="today-item-load">
+                          {item.weight} kg · {item.sets}×{item.reps}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
+            )}
+          </div>
+        </main>
+
+        <div className={`mobile-section ${activeTab === 'history' ? 'is-active' : ''}`}>
+          <WorkoutHistory
+            workouts={workouts}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+          />
+        </div>
+      </div>
+
+      <MobileNav activeTab={activeTab} onChangeTab={setActiveTab} />
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
+    </>
   );
 }
 

@@ -1,0 +1,339 @@
+export const DEFAULT_EXERCISES = [
+  'Supino Reto',
+  'Agachamento Livre',
+  'Levantamento Terra',
+  'Desenvolvimento',
+  'Puxada Frontal',
+  'Remada Curvada',
+  'Leg Press',
+  'Rosca Direta',
+];
+
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Gera um identificador único usando crypto.randomUUID com fallback seguro.
+ */
+export function generateId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Retorna a data local no formato YYYY-MM-DD sem deslocamento de fuso UTC.
+ */
+export function getLocalDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function parseIsoDateParts(isoDate) {
+  if (typeof isoDate !== 'string' || !ISO_DATE_REGEX.test(isoDate)) {
+    return null;
+  }
+  const [yearStr, monthStr, dayStr] = isoDate.split('-');
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+
+  // Valida calendário real (ex.: rejeita 2026-02-30)
+  const check = new Date(year, month - 1, day);
+  if (
+    check.getFullYear() !== year ||
+    check.getMonth() !== month - 1 ||
+    check.getDate() !== day
+  ) {
+    return null;
+  }
+
+  return { yearStr, monthStr, dayStr };
+}
+
+/**
+ * Formata YYYY-MM-DD para DD/MM/YYYY sem conversão UTC.
+ */
+export function formatDateBR(isoDate) {
+  const parts = parseIsoDateParts(isoDate);
+  if (!parts) return '';
+  return `${parts.dayStr}/${parts.monthStr}/${parts.yearStr}`;
+}
+
+/**
+ * Formata YYYY-MM-DD para DD/MM sem conversão UTC.
+ */
+export function formatShortDateBR(isoDate) {
+  const parts = parseIsoDateParts(isoDate);
+  if (!parts) return '';
+  return `${parts.dayStr}/${parts.monthStr}`;
+}
+
+/**
+ * Normaliza espaços extras no nome do exercício.
+ */
+export function normalizeExerciseName(name) {
+  return String(name ?? '').trim().replace(/\s+/g, ' ');
+}
+
+/**
+ * Calcula 1RM estimado pela fórmula de Epley.
+ */
+export function calculateEstimated1RM(weight, reps) {
+  const w = Number(weight);
+  const r = Number(reps);
+  if (!Number.isFinite(w) || !Number.isFinite(r) || w <= 0 || r <= 0) {
+    return 0;
+  }
+  if (r <= 1) return Math.round(w * 10) / 10;
+  return Math.round(w * (1 + r / 30) * 10) / 10;
+}
+
+/**
+ * Calcula o volume total (carga * repetições * séries).
+ */
+export function calculateVolume(weight, reps, sets = 1) {
+  const w = Number(weight);
+  const r = Number(reps);
+  const s = Number(sets);
+  if (!Number.isFinite(w) || !Number.isFinite(r) || !Number.isFinite(s) || w <= 0 || r <= 0 || s <= 0) {
+    return 0;
+  }
+  return Math.round(w * r * s * 10) / 10;
+}
+
+/**
+ * Valida e normaliza os dados de entrada de um treino.
+ */
+export function validateWorkoutInput({ exercise, weight, reps, sets = 1, date, notes = '' }) {
+  const errors = {};
+
+  const normalizedExercise = normalizeExerciseName(exercise);
+  if (normalizedExercise.length < 2 || normalizedExercise.length > 60) {
+    errors.exercise = 'Informe um exercício entre 2 e 60 caracteres.';
+  }
+
+  const parsedWeight = Number(weight);
+  if (!Number.isFinite(parsedWeight) || parsedWeight <= 0 || parsedWeight > 1000) {
+    errors.weight = 'A carga deve ser maior que 0 e até 1000 kg.';
+  }
+
+  const parsedReps = Number(reps);
+  if (!Number.isInteger(parsedReps) || parsedReps < 1 || parsedReps > 200) {
+    errors.reps = 'As repetições devem ser um número inteiro entre 1 e 200.';
+  }
+
+  const parsedSets = Number(sets);
+  if (!Number.isInteger(parsedSets) || parsedSets < 1 || parsedSets > 50) {
+    errors.sets = 'As séries devem ser um número inteiro entre 1 e 50.';
+  }
+
+  if (!parseIsoDateParts(date)) {
+    errors.date = 'Informe uma data válida (AAAA-MM-DD).';
+  }
+
+  const normalizedNotes = String(notes ?? '').trim();
+  if (normalizedNotes.length > 200) {
+    errors.notes = 'As observações devem ter no máximo 200 caracteres.';
+  }
+
+  const valid = Object.keys(errors).length === 0;
+
+  return {
+    valid,
+    errors,
+    data: valid
+      ? {
+          exercise: normalizedExercise,
+          weight: Math.round(parsedWeight * 10) / 10,
+          reps: parsedReps,
+          sets: parsedSets,
+          date,
+          notes: normalizedNotes,
+        }
+      : null,
+  };
+}
+
+/**
+ * Sanitiza um registro bruto (incluindo registros legados sem sets/notes).
+ * Retorna null se o registro for inválido.
+ */
+export function sanitizeWorkoutRecord(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+
+  const setsValue = raw.sets === undefined || raw.sets === null || raw.sets === '' ? 1 : Number(raw.sets);
+  const notesValue = typeof raw.notes === 'string' ? raw.notes : '';
+
+  const validation = validateWorkoutInput({
+    exercise: raw.exercise,
+    weight: raw.weight,
+    reps: raw.reps,
+    sets: setsValue,
+    date: raw.date,
+    notes: notesValue,
+  });
+
+  if (!validation.valid) return null;
+
+  const id =
+    raw.id !== undefined && raw.id !== null && String(raw.id).trim() !== ''
+      ? String(raw.id)
+      : generateId();
+
+  const createdAt =
+    typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt)
+      ? raw.createdAt
+      : Number.isFinite(Number(raw.id))
+        ? Number(raw.id)
+        : Date.now();
+
+  return {
+    id,
+    ...validation.data,
+    createdAt,
+  };
+}
+
+/**
+ * Retorna lista única de exercícios ordenada alfabeticamente, preservando o primeiro casing encontrado.
+ */
+export function getUniqueExercises(workouts) {
+  const seen = new Map();
+  for (const w of workouts) {
+    const key = normalizeExerciseName(w.exercise).toLowerCase();
+    if (key && !seen.has(key)) {
+      seen.set(key, normalizeExerciseName(w.exercise));
+    }
+  }
+  return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+function compareWorkoutsChronological(a, b) {
+  if (a.date !== b.date) {
+    return a.date < b.date ? -1 : 1;
+  }
+  const aCreated = a.createdAt ?? 0;
+  const bCreated = b.createdAt ?? 0;
+  if (aCreated !== bCreated) {
+    return aCreated - bCreated;
+  }
+  return String(a.id).localeCompare(String(b.id));
+}
+
+/**
+ * Mapa por exercício (chave lowercase) com maior carga, maior 1RM e último treino.
+ */
+export function getExercisePRMap(workouts) {
+  const map = new Map();
+  const sorted = [...workouts].sort(compareWorkoutsChronological);
+
+  for (const w of sorted) {
+    const key = normalizeExerciseName(w.exercise).toLowerCase();
+    const est1RM = calculateEstimated1RM(w.weight, w.reps);
+    const existing = map.get(key);
+
+    if (!existing) {
+      map.set(key, {
+        exercise: w.exercise,
+        maxWeight: w.weight,
+        max1RM: est1RM,
+        lastWorkout: w,
+      });
+    } else {
+      map.set(key, {
+        exercise: existing.exercise,
+        maxWeight: Math.max(existing.maxWeight, w.weight),
+        max1RM: Math.max(existing.max1RM, est1RM),
+        lastWorkout: w,
+      });
+    }
+  }
+
+  return map;
+}
+
+/**
+ * Calcula métricas globais para os cartões de KPI do dashboard.
+ */
+export function computeDashboardMetrics(workouts) {
+  if (!Array.isArray(workouts) || workouts.length === 0) {
+    return {
+      totalWorkouts: 0,
+      totalVolume: 0,
+      uniqueExerciseCount: 0,
+      best1RM: null,
+    };
+  }
+
+  let totalVolume = 0;
+  let best1RM = null;
+
+  for (const w of workouts) {
+    totalVolume += calculateVolume(w.weight, w.reps, w.sets);
+    const est1RM = calculateEstimated1RM(w.weight, w.reps);
+    if (!best1RM || est1RM > best1RM.value) {
+      best1RM = { value: est1RM, exercise: w.exercise };
+    }
+  }
+
+  return {
+    totalWorkouts: workouts.length,
+    totalVolume: Math.round(totalVolume * 10) / 10,
+    uniqueExerciseCount: getUniqueExercises(workouts).length,
+    best1RM,
+  };
+}
+
+/**
+ * Retorna a série temporal de progresso de um exercício, ordenada cronologicamente,
+ * com volume, 1RM estimado, labels formatados e flag isPR quando bate recorde de carga.
+ */
+export function computeExerciseProgress(workouts, exerciseName) {
+  const targetKey = normalizeExerciseName(exerciseName).toLowerCase();
+  if (!targetKey) return [];
+
+  const filtered = workouts
+    .filter((w) => normalizeExerciseName(w.exercise).toLowerCase() === targetKey)
+    .sort(compareWorkoutsChronological);
+
+  let runningMaxWeight = -Infinity;
+
+  return filtered.map((w) => {
+    const isPR = w.weight > runningMaxWeight;
+    if (isPR) {
+      runningMaxWeight = w.weight;
+    }
+
+    return {
+      ...w,
+      volume: calculateVolume(w.weight, w.reps, w.sets),
+      estimated1RM: calculateEstimated1RM(w.weight, w.reps),
+      dateLabel: formatShortDateBR(w.date),
+      fullDate: formatDateBR(w.date),
+      isPR,
+    };
+  });
+}
+
+/**
+ * Formata segundos totais no padrão MM:SS para o cronômetro de descanso.
+ */
+export function formatTimer(totalSeconds) {
+  const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const minutes = String(Math.floor(safe / 60)).padStart(2, '0');
+  const seconds = String(safe % 60).padStart(2, '0');
+  return `${minutes}:${seconds}`;
+}
+
+/**
+ * Filtra os treinos de uma data específica (YYYY-MM-DD), ordenados do mais recente ao mais antigo.
+ */
+export function getWorkoutsByDate(workouts, isoDate) {
+  if (!Array.isArray(workouts) || !isoDate) return [];
+  return workouts
+    .filter((w) => w.date === isoDate)
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+}
