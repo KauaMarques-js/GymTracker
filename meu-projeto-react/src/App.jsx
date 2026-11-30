@@ -4,7 +4,7 @@ import { useAuth } from './hooks/useAuth';
 import { useWorkouts } from './hooks/useWorkouts';
 import { useRoutine } from './hooks/useRoutine';
 import { usePwa } from './hooks/usePwa';
-import { exportWorkoutsJSON } from './services/workoutStorage';
+import { exportWorkoutsJSON, MAX_IMPORT_BYTES } from './services/workoutStorage';
 import { getLocalDateString, getWorkoutsByDate } from './domain/workout';
 import AuthScreen from './components/AuthScreen';
 import Header from './components/Header';
@@ -18,8 +18,15 @@ import MobileNav from './components/MobileNav';
 import Toast from './components/Toast';
 
 function App() {
-  const { user, loading: authLoading, isConfigured, signIn, signUp, signOut } = useAuth();
-  const [guestMode, setGuestMode] = useState(false);
+  const {
+    user,
+    loading: authLoading,
+    isConfigured,
+    signIn,
+    signUp,
+    resetPassword,
+    signOut,
+  } = useAuth();
 
   const activeUserId = user?.id ?? null;
 
@@ -27,6 +34,7 @@ function App() {
     workouts,
     storageError,
     syncStatus,
+    initialLoading: workoutsLoading,
     addWorkout,
     updateWorkout,
     deleteWorkout,
@@ -38,6 +46,7 @@ function App() {
     routineStorageError,
     setDayTitle,
     addRoutineExercise,
+    updateRoutineExercise,
     removeRoutineExercise,
     moveRoutineExercise,
     copyDayRoutine,
@@ -134,6 +143,11 @@ function App() {
 
   const handleImportFile = useCallback(
     async (file) => {
+      if (file.size > MAX_IMPORT_BYTES) {
+        showToast('Arquivo muito grande (máximo permitido: 2 MB).', 'error');
+        return;
+      }
+
       try {
         const text = await file.text();
         const res = importWorkouts(text);
@@ -163,12 +177,12 @@ function App() {
     );
   }
 
-  if (isConfigured && !user && !guestMode) {
+  if (isConfigured && !user) {
     return (
       <AuthScreen
         onSignIn={signIn}
         onSignUp={signUp}
-        onContinueLocal={() => setGuestMode(true)}
+        onResetPassword={resetPassword}
       />
     );
   }
@@ -188,10 +202,9 @@ function App() {
           user={user}
           isCloudConfigured={isConfigured}
           syncStatus={syncStatus}
-          onOpenAuth={() => setGuestMode(false)}
           onSignOut={async () => {
+            setEditingWorkout(null);
             await signOut();
-            setGuestMode(false);
             showToast('Você saiu da sua conta.');
           }}
         />
@@ -202,84 +215,99 @@ function App() {
           </div>
         )}
 
-        <div className={`mobile-section ${activeTab === 'progress' ? 'is-active' : ''}`}>
-          <KpiGrid workouts={workouts} />
-        </div>
-
-        <main className="dashboard-grid">
-          <div className="main-column">
-            <div className={`mobile-section ${activeTab === 'routine' ? 'is-active' : ''}`}>
-              <RoutineBoard
-                routine={routine}
-                workouts={workouts}
-                onLogWorkout={handleLogFromRoutine}
-                onSetDayTitle={setDayTitle}
-                onAddExercise={addRoutineExercise}
-                onRemoveExercise={removeRoutineExercise}
-                onMoveExercise={moveRoutineExercise}
-                onCopyDay={copyDayRoutine}
-                onLoadStarter={() => {
-                  loadStarterTemplate();
-                  showToast('Modelo ABC (Seg–Sex) carregado!');
-                }}
-              />
-            </div>
-
+        {workoutsLoading && workouts.length === 0 ? (
+          <section className="panel" aria-live="polite">
+            <p style={{ color: 'var(--text-muted)', textAlign: 'center', padding: '1.5rem 0' }}>
+              Sincronizando seus treinos...
+            </p>
+          </section>
+        ) : (
+          <>
             <div className={`mobile-section ${activeTab === 'progress' ? 'is-active' : ''}`}>
-              <ProgressChart workouts={workouts} />
+              <KpiGrid workouts={workouts} />
             </div>
-          </div>
 
-          <div className="side-column">
-            <div className={`mobile-section ${activeTab === 'train' ? 'is-active' : ''}`}>
-              <WorkoutForm
+            <main className="dashboard-grid">
+              <div className="main-column">
+                <div
+                  className={`mobile-only-block mobile-section ${
+                    activeTab === 'routine' ? 'is-active' : ''
+                  }`}
+                >
+                  <RestTimer />
+                </div>
+
+                <div className={`mobile-section ${activeTab === 'routine' ? 'is-active' : ''}`}>
+                  <RoutineBoard
+                    routine={routine}
+                    workouts={workouts}
+                    onLogWorkout={handleLogFromRoutine}
+                    onSetDayTitle={setDayTitle}
+                    onAddExercise={addRoutineExercise}
+                    onUpdateExercise={updateRoutineExercise}
+                    onRemoveExercise={removeRoutineExercise}
+                    onMoveExercise={moveRoutineExercise}
+                    onCopyDay={copyDayRoutine}
+                    onLoadStarter={() => {
+                      loadStarterTemplate();
+                      showToast('Modelo ABC (Seg–Sex) carregado!');
+                    }}
+                  />
+                </div>
+
+                <div className={`mobile-section ${activeTab === 'progress' ? 'is-active' : ''}`}>
+                  <ProgressChart workouts={workouts} />
+                </div>
+              </div>
+
+              <div className="side-column">
+                <div className={`mobile-section ${activeTab === 'train' ? 'is-active' : ''}`}>
+                  <WorkoutForm
+                    workouts={workouts}
+                    editingWorkout={editingWorkout}
+                    onSubmit={handleFormSubmit}
+                    onCancelEdit={() => setEditingWorkout(null)}
+                  />
+                </div>
+
+                <div className={`desktop-only-block mobile-section ${activeTab === 'train' ? 'is-active' : ''}`}>
+                  <RestTimer />
+                </div>
+
+                {todayWorkouts.length > 0 && (
+                  <div className={`mobile-section ${activeTab === 'train' ? 'is-active' : ''}`}>
+                    <section className="panel today-card" aria-label="Registrados hoje">
+                      <div className="today-card-header">
+                        <h2 className="panel-title" style={{ fontSize: '1rem' }}>
+                          <CalendarDays size={18} className="panel-title-icon" aria-hidden="true" />
+                          Registrados Hoje ({todayWorkouts.length})
+                        </h2>
+                      </div>
+                      <ul className="today-list">
+                        {todayWorkouts.map((item) => (
+                          <li key={item.id} className="today-item tabular-nums">
+                            <span className="today-item-name">{item.exercise}</span>
+                            <span className="today-item-load">
+                              {item.weight} kg · {item.sets}×{item.reps}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  </div>
+                )}
+              </div>
+            </main>
+
+            <div className={`mobile-section ${activeTab === 'history' ? 'is-active' : ''}`}>
+              <WorkoutHistory
                 workouts={workouts}
-                editingWorkout={editingWorkout}
-                onSubmit={handleFormSubmit}
-                onCancelEdit={() => setEditingWorkout(null)}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
               />
             </div>
-
-            <div
-              className={`mobile-section ${
-                activeTab === 'routine' || activeTab === 'train' ? 'is-active' : ''
-              }`}
-            >
-              <RestTimer />
-            </div>
-
-            {todayWorkouts.length > 0 && (
-              <div className={`mobile-section ${activeTab === 'train' ? 'is-active' : ''}`}>
-                <section className="panel today-card" aria-label="Registrados hoje">
-                  <div className="today-card-header">
-                    <h2 className="panel-title" style={{ fontSize: '1rem' }}>
-                      <CalendarDays size={18} className="panel-title-icon" aria-hidden="true" />
-                      Registrados Hoje ({todayWorkouts.length})
-                    </h2>
-                  </div>
-                  <ul className="today-list">
-                    {todayWorkouts.map((item) => (
-                      <li key={item.id} className="today-item tabular-nums">
-                        <span className="today-item-name">{item.exercise}</span>
-                        <span className="today-item-load">
-                          {item.weight} kg · {item.sets}×{item.reps}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              </div>
-            )}
-          </div>
-        </main>
-
-        <div className={`mobile-section ${activeTab === 'history' ? 'is-active' : ''}`}>
-          <WorkoutHistory
-            workouts={workouts}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-          />
-        </div>
+          </>
+        )}
       </div>
 
       <MobileNav activeTab={activeTab} onChangeTab={setActiveTab} />

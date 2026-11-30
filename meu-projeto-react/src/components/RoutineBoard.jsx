@@ -235,6 +235,7 @@ function RoutineBoard({
   onLogWorkout,
   onSetDayTitle,
   onAddExercise,
+  onUpdateExercise,
   onRemoveExercise,
   onMoveExercise,
   onCopyDay,
@@ -243,6 +244,9 @@ function RoutineBoard({
   const todayWeekday = useMemo(() => getTodayWeekday(), []);
   const [selectedDay, setSelectedDay] = useState(todayWeekday);
   const [isEditing, setIsEditing] = useState(false);
+  const [editingExerciseId, setEditingExerciseId] = useState(null);
+  const [editDraft, setEditDraft] = useState({ weight: '', sets: '', reps: '' });
+  const [editError, setEditError] = useState('');
 
   // Estado do formulário de adicionar exercício na rotina
   const [selectedOption, setSelectedOption] = useState('');
@@ -391,44 +395,156 @@ function RoutineBoard({
 
           {currentDayData.exercises.length > 0 && (
             <ul className="routine-edit-list">
-              {currentDayData.exercises.map((ex, idx) => (
-                <li key={ex.id} className="routine-edit-item">
-                  <div className="routine-edit-info">
-                    <strong>{ex.exercise}</strong>
-                    <span className="tabular-nums">
-                      Meta: {ex.targetWeight} kg · {ex.targetSets}×{ex.targetReps}
-                    </span>
-                  </div>
-                  <div className="routine-edit-actions">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-icon"
-                      onClick={() => onMoveExercise(selectedDay, ex.id, -1)}
-                      disabled={idx === 0}
-                      aria-label={`Mover ${ex.exercise} para cima`}
-                    >
-                      <ArrowUp size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-icon"
-                      onClick={() => onMoveExercise(selectedDay, ex.id, 1)}
-                      disabled={idx === currentDayData.exercises.length - 1}
-                      aria-label={`Mover ${ex.exercise} para baixo`}
-                    >
-                      <ArrowDown size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-icon"
-                      onClick={() => onRemoveExercise(selectedDay, ex.id)}
-                      aria-label={`Remover ${ex.exercise} do dia`}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                </li>
-              ))}
+              {currentDayData.exercises.map((ex, idx) => {
+                const isEditingThis = editingExerciseId === ex.id;
+                return (
+                  <li key={ex.id} className="routine-edit-item-wrap">
+                    <div className="routine-edit-item">
+                      <div className="routine-edit-info">
+                        <strong>{ex.exercise}</strong>
+                        <span className="tabular-nums">
+                          Meta: {ex.targetWeight} kg · {ex.targetSets}×{ex.targetReps}
+                        </span>
+                      </div>
+                      <div className="routine-edit-actions">
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon"
+                          onClick={() => {
+                            if (isEditingThis) {
+                              setEditingExerciseId(null);
+                              setEditError('');
+                            } else {
+                              setEditingExerciseId(ex.id);
+                              setEditDraft({
+                                weight: String(ex.targetWeight),
+                                sets: String(ex.targetSets),
+                                reps: String(ex.targetReps),
+                              });
+                              setEditError('');
+                            }
+                          }}
+                          aria-label={`Editar metas de ${ex.exercise}`}
+                          title="Editar metas"
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon"
+                          onClick={() => onMoveExercise(selectedDay, ex.id, -1)}
+                          disabled={idx === 0}
+                          aria-label={`Mover ${ex.exercise} para cima`}
+                        >
+                          <ArrowUp size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon"
+                          onClick={() => onMoveExercise(selectedDay, ex.id, 1)}
+                          disabled={idx === currentDayData.exercises.length - 1}
+                          aria-label={`Mover ${ex.exercise} para baixo`}
+                        >
+                          <ArrowDown size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon"
+                          onClick={() => onRemoveExercise(selectedDay, ex.id)}
+                          aria-label={`Remover ${ex.exercise} do dia`}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {isEditingThis && (
+                      <div className="routine-inline-edit">
+                        <div className="form-row">
+                          <div className="field-group">
+                            <span className="field-label">Carga (kg)</span>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              step="0.5"
+                              min="0.5"
+                              max="1000"
+                              className="input-control"
+                              value={editDraft.weight}
+                              onChange={(e) =>
+                                setEditDraft((prev) => ({ ...prev, weight: e.target.value }))
+                              }
+                            />
+                          </div>
+                          <div className="field-group">
+                            <span className="field-label">Séries</span>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min="1"
+                              max="50"
+                              className="input-control"
+                              value={editDraft.sets}
+                              onChange={(e) =>
+                                setEditDraft((prev) => ({ ...prev, sets: e.target.value }))
+                              }
+                            />
+                          </div>
+                          <div className="field-group">
+                            <span className="field-label">Reps</span>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min="1"
+                              max="200"
+                              className="input-control"
+                              value={editDraft.reps}
+                              onChange={(e) =>
+                                setEditDraft((prev) => ({ ...prev, reps: e.target.value }))
+                              }
+                            />
+                          </div>
+                        </div>
+                        {editError && <span className="field-error">{editError}</span>}
+                        <div className="routine-inline-edit-actions">
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => {
+                              const res = onUpdateExercise?.(selectedDay, ex.id, {
+                                exercise: ex.exercise,
+                                targetWeight: editDraft.weight,
+                                targetSets: editDraft.sets,
+                                targetReps: editDraft.reps,
+                              });
+                              if (res && !res.ok) {
+                                const firstErr = Object.values(res.errors ?? {})[0];
+                                setEditError(firstErr || 'Valores inválidos.');
+                                return;
+                              }
+                              setEditingExerciseId(null);
+                              setEditError('');
+                            }}
+                          >
+                            <Check size={14} aria-hidden="true" />
+                            Salvar
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => {
+                              setEditingExerciseId(null);
+                              setEditError('');
+                            }}
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
 

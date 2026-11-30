@@ -6,7 +6,11 @@ import {
   sanitizeRoutine,
   validateRoutineExerciseInput,
 } from '../domain/routine';
-import { loadRoutine, saveRoutine } from '../services/routineStorage';
+import {
+  loadRoutine,
+  saveRoutine,
+  clearRoutineCache,
+} from '../services/routineStorage';
 import { fetchCloudRoutine, saveCloudRoutine } from '../services/cloudSync';
 
 function hasAnyExercise(routineObj) {
@@ -14,14 +18,16 @@ function hasAnyExercise(routineObj) {
 }
 
 export function useRoutine(userId = null) {
-  const [routine, setRoutine] = useState(() => loadRoutine());
+  const [routine, setRoutine] = useState(() => loadRoutine(undefined, userId));
   const [routineStorageError, setRoutineStorageError] = useState(null);
+  const prevUserIdRef = useRef(userId);
+  const pendingCloudSaveRef = useRef(false);
   const routineRef = useRef(routine);
   routineRef.current = routine;
 
   const persist = useCallback(
     (nextRoutine) => {
-      const res = saveRoutine(nextRoutine);
+      const res = saveRoutine(nextRoutine, undefined, userId);
       if (!res.ok) {
         setRoutineStorageError(res.error);
       } else {
@@ -29,7 +35,9 @@ export function useRoutine(userId = null) {
       }
 
       if (userId) {
-        saveCloudRoutine(userId, nextRoutine);
+        saveCloudRoutine(userId, nextRoutine).then((cloudRes) => {
+          pendingCloudSaveRef.current = !cloudRes.ok;
+        });
       }
 
       return res;
@@ -38,24 +46,57 @@ export function useRoutine(userId = null) {
   );
 
   useEffect(() => {
-    if (!userId) return undefined;
+    const prevUid = prevUserIdRef.current;
+    if (prevUid && prevUid !== userId) {
+      clearRoutineCache(prevUid);
+      pendingCloudSaveRef.current = false;
+    }
+    prevUserIdRef.current = userId;
+
+    if (!userId) {
+      setRoutine(loadRoutine(undefined, null));
+      return undefined;
+    }
+
+    setRoutine(loadRoutine(undefined, userId));
     let cancelled = false;
 
     async function syncRoutineOnLogin() {
       const cloudRes = await fetchCloudRoutine(userId);
       if (cancelled || !cloudRes.ok) return;
 
+      const userCached = loadRoutine(undefined, userId);
+      const legacyCached = loadRoutine(undefined, null);
+
       if (cloudRes.routine && hasAnyExercise(cloudRes.routine)) {
         setRoutine(cloudRes.routine);
-        saveRoutine(cloudRes.routine);
-      } else if (hasAnyExercise(routineRef.current)) {
-        await saveCloudRoutine(userId, routineRef.current);
+        saveRoutine(cloudRes.routine, undefined, userId);
+      } else if (hasAnyExercise(userCached)) {
+        await saveCloudRoutine(userId, userCached);
+      } else if (hasAnyExercise(legacyCached)) {
+        const saveRes = await saveCloudRoutine(userId, legacyCached);
+        if (saveRes.ok) {
+          clearRoutineCache(null);
+        }
+        setRoutine(legacyCached);
+        saveRoutine(legacyCached, undefined, userId);
       }
     }
 
     syncRoutineOnLogin();
+
+    const handleOnline = () => {
+      if (pendingCloudSaveRef.current) {
+        saveCloudRoutine(userId, routineRef.current).then((res) => {
+          pendingCloudSaveRef.current = !res.ok;
+        });
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
     return () => {
       cancelled = true;
+      window.removeEventListener('online', handleOnline);
     };
   }, [userId]);
 
@@ -104,6 +145,34 @@ export function useRoutine(userId = null) {
       });
 
       return { ok: true, exercise: newExercise };
+    },
+    [persist]
+  );
+
+  const updateRoutineExercise = useCallback(
+    (dayOfWeek, exerciseId, input) => {
+      const validation = validateRoutineExerciseInput(input);
+      if (!validation.valid) {
+        return { ok: false, errors: validation.errors };
+      }
+
+      setRoutine((prev) => {
+        const currentDay = prev[dayOfWeek];
+        if (!currentDay) return prev;
+        const next = {
+          ...prev,
+          [dayOfWeek]: {
+            ...currentDay,
+            exercises: currentDay.exercises.map((e) =>
+              e.id === exerciseId ? { ...e, ...validation.data } : e
+            ),
+          },
+        };
+        persist(next);
+        return next;
+      });
+
+      return { ok: true };
     },
     [persist]
   );
@@ -196,6 +265,7 @@ export function useRoutine(userId = null) {
     routineStorageError,
     setDayTitle,
     addRoutineExercise,
+    updateRoutineExercise,
     removeRoutineExercise,
     moveRoutineExercise,
     copyDayRoutine,

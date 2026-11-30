@@ -152,7 +152,11 @@ function ProgressChart({ workouts }) {
             </div>
           )}
 
-          <div className="chart-wrapper">
+          <div
+            className="chart-wrapper"
+            role="img"
+            aria-label={`Gráfico de ${activeMetricMeta.label} para ${activeExercise} com ${chartData.length} registro(s)`}
+          >
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData} margin={{ top: 12, right: 12, bottom: 8, left: -12 }}>
                 <defs>
@@ -189,6 +193,11 @@ function ProgressChart({ workouts }) {
               </AreaChart>
             </ResponsiveContainer>
           </div>
+          {chartData.length === 1 && (
+            <p className="chart-single-hint">
+              Registre mais sessões de {activeExercise} para visualizar a linha de progressão.
+            </p>
+          )}
         </>
       )}
     </section>

@@ -1309,3 +1309,80 @@ h3,
   height: 1px;
   background: var(--border-subtle);
 }
+
+/* Audit fixes: WCAG 44px mobile touch targets, Auth recovery link, Routine inline edit, Chart hint */
+@media (max-width: 767px) {
+  .btn-sm {
+    min-height: 40px;
+    padding: 0.45rem 0.8rem;
+  }
+  .btn-icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .stepper-btn {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+
+.mobile-only-block.is-active {
+  display: block;
+}
+
+@media (min-width: 960px) {
+  .mobile-only-block,
+  .mobile-only-block.is-active {
+    display: none;
+  }
+}
+
+.auth-password-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.auth-link-btn {
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: var(--primary-color);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.15rem 0.25rem;
+}
+
+.auth-link-btn:hover {
+  text-decoration: underline;
+}
+
+.routine-edit-item-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.routine-inline-edit {
+  padding: 0.75rem 0.85rem;
+  background: var(--surface-color);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.routine-inline-edit-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.chart-single-hint {
+  margin-top: 0.65rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-align: center;
+}

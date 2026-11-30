@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Timer, Play, Pause, RotateCcw, Plus } from 'lucide-react';
 import { formatTimer } from '../domain/workout';
 
@@ -24,11 +24,21 @@ function playBeep() {
   }
 }
 
-function RestTimer() {
+function RestTimer({ autoStartTrigger = 0 }) {
   const [duration, setDuration] = useState(90);
   const [secondsLeft, setSecondsLeft] = useState(90);
   const [isRunning, setIsRunning] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
+  const lastTriggerRef = useRef(autoStartTrigger);
+
+  useEffect(() => {
+    if (autoStartTrigger > 0 && autoStartTrigger !== lastTriggerRef.current) {
+      lastTriggerRef.current = autoStartTrigger;
+      setSecondsLeft(duration);
+      setIsFinished(false);
+      setIsRunning(true);
+    }
+  }, [autoStartTrigger, duration]);
 
   useEffect(() => {
     if (!isRunning) return undefined;

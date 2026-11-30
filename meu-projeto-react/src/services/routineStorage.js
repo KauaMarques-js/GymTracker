@@ -10,12 +10,16 @@ function getStorage(customStorage) {
   return null;
 }
 
-export function loadRoutine(storage = undefined) {
+export function getRoutineStorageKey(userId = null) {
+  return userId ? `${ROUTINE_STORAGE_KEY}:${userId}` : ROUTINE_STORAGE_KEY;
+}
+
+export function loadRoutine(storage = undefined, userId = null) {
   const store = getStorage(storage);
   if (!store) return createEmptyRoutine();
 
   try {
-    const raw = store.getItem(ROUTINE_STORAGE_KEY);
+    const raw = store.getItem(getRoutineStorageKey(userId));
     if (!raw) return createEmptyRoutine();
     const parsed = JSON.parse(raw);
     return sanitizeRoutine(parsed);
@@ -24,19 +28,29 @@ export function loadRoutine(storage = undefined) {
   }
 }
 
-export function saveRoutine(routine, storage = undefined) {
+export function saveRoutine(routine, storage = undefined, userId = null) {
   const store = getStorage(storage);
   if (!store) {
     return { ok: false, error: 'Armazenamento local indisponível.' };
   }
 
   try {
-    store.setItem(ROUTINE_STORAGE_KEY, JSON.stringify(routine));
+    store.setItem(getRoutineStorageKey(userId), JSON.stringify(routine));
     return { ok: true };
   } catch (error) {
     return {
       ok: false,
       error: error instanceof Error ? error.message : 'Erro ao salvar rotina no armazenamento local.',
     };
+  }
+}
+
+export function clearRoutineCache(userId = null, storage = undefined) {
+  const store = getStorage(storage);
+  if (!store) return;
+  try {
+    store.removeItem(getRoutineStorageKey(userId));
+  } catch {
+    // ignore
   }
 }

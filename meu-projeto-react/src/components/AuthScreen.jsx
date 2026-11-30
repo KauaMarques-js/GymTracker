@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Dumbbell, Eye, EyeOff, LogIn, UserPlus, HardDrive } from 'lucide-react';
+import { Dumbbell, Eye, EyeOff, LogIn, UserPlus, Mail, ArrowLeft } from 'lucide-react';
 
-function AuthScreen({ onSignIn, onSignUp, onContinueLocal }) {
-  const [mode, setMode] = useState('login');
+function AuthScreen({ onSignIn, onSignUp, onResetPassword }) {
+  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'forgot'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -12,6 +12,13 @@ function AuthScreen({ onSignIn, onSignUp, onContinueLocal }) {
   const [infoMessage, setInfoMessage] = useState('');
 
   const isSignup = mode === 'signup';
+  const isForgot = mode === 'forgot';
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setError('');
+    setInfoMessage('');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -21,6 +28,23 @@ function AuthScreen({ onSignIn, onSignUp, onContinueLocal }) {
     const cleanEmail = email.trim();
     if (!cleanEmail || !cleanEmail.includes('@')) {
       setError('Informe um e-mail válido.');
+      return;
+    }
+
+    if (isForgot) {
+      setSubmitting(true);
+      try {
+        const res = await onResetPassword(cleanEmail);
+        if (!res.ok) {
+          setError(res.error);
+        } else {
+          setInfoMessage(
+            'Se o e-mail estiver cadastrado, enviamos um link para redefinir sua senha.'
+          );
+        }
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -69,41 +93,35 @@ function AuthScreen({ onSignIn, onSignUp, onContinueLocal }) {
           <div>
             <h1 className="brand-title">Gym Tracker</h1>
             <p className="brand-subtitle">
-              Salve sua rotina e evolução na nuvem
+              Entre para salvar sua rotina e evolução na nuvem
             </p>
           </div>
         </div>
 
-        <div className="segmented-control auth-mode-switch" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!isSignup}
-            className={`segmented-btn ${!isSignup ? 'is-active' : ''}`}
-            style={{ flex: 1 }}
-            onClick={() => {
-              setMode('login');
-              setError('');
-              setInfoMessage('');
-            }}
-          >
-            Entrar
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={isSignup}
-            className={`segmented-btn ${isSignup ? 'is-active' : ''}`}
-            style={{ flex: 1 }}
-            onClick={() => {
-              setMode('signup');
-              setError('');
-              setInfoMessage('');
-            }}
-          >
-            Criar Conta
-          </button>
-        </div>
+        {!isForgot && (
+          <div className="segmented-control auth-mode-switch" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isSignup}
+              className={`segmented-btn ${!isSignup ? 'is-active' : ''}`}
+              style={{ flex: 1 }}
+              onClick={() => switchMode('login')}
+            >
+              Entrar
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isSignup}
+              className={`segmented-btn ${isSignup ? 'is-active' : ''}`}
+              style={{ flex: 1 }}
+              onClick={() => switchMode('signup')}
+            >
+              Criar Conta
+            </button>
+          </div>
+        )}
 
         {infoMessage && (
           <div className="auth-info-banner" role="status">
@@ -134,31 +152,44 @@ function AuthScreen({ onSignIn, onSignUp, onContinueLocal }) {
             />
           </div>
 
-          <div className="field-group">
-            <label className="field-label" htmlFor="auth-password">
-              Senha
-            </label>
-            <div className="password-wrap">
-              <input
-                id="auth-password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete={isSignup ? 'new-password' : 'current-password'}
-                className="input-control"
-                placeholder="Mínimo 6 caracteres"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-              <button
-                type="button"
-                className="password-toggle"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-              >
-                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-              </button>
+          {!isForgot && (
+            <div className="field-group">
+              <div className="auth-password-header">
+                <label className="field-label" htmlFor="auth-password">
+                  Senha
+                </label>
+                {!isSignup && (
+                  <button
+                    type="button"
+                    className="auth-link-btn"
+                    onClick={() => switchMode('forgot')}
+                  >
+                    Esqueci minha senha
+                  </button>
+                )}
+              </div>
+              <div className="password-wrap">
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={isSignup ? 'new-password' : 'current-password'}
+                  className="input-control"
+                  placeholder="Mínimo 6 caracteres"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           {isSignup && (
             <div className="field-group">
@@ -184,7 +215,12 @@ function AuthScreen({ onSignIn, onSignUp, onContinueLocal }) {
             disabled={submitting}
             style={{ marginTop: '0.25rem' }}
           >
-            {isSignup ? (
+            {isForgot ? (
+              <>
+                <Mail size={16} aria-hidden="true" />
+                {submitting ? 'Enviando...' : 'Enviar link de recuperação'}
+              </>
+            ) : isSignup ? (
               <>
                 <UserPlus size={16} aria-hidden="true" />
                 {submitting ? 'Criando conta...' : 'Criar Conta'}
@@ -196,20 +232,18 @@ function AuthScreen({ onSignIn, onSignUp, onContinueLocal }) {
               </>
             )}
           </button>
+
+          {isForgot && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => switchMode('login')}
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+              Voltar para o login
+            </button>
+          )}
         </form>
-
-        <div className="auth-divider">
-          <span>ou</span>
-        </div>
-
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={onContinueLocal}
-        >
-          <HardDrive size={16} aria-hidden="true" />
-          Continuar apenas neste aparelho
-        </button>
       </section>
     </main>
   );

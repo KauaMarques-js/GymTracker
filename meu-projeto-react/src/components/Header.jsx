@@ -7,7 +7,6 @@ import {
   WifiOff,
   Cloud,
   RefreshCw,
-  LogIn,
   LogOut,
 } from 'lucide-react';
 
@@ -21,7 +20,6 @@ function Header({
   user,
   isCloudConfigured,
   syncStatus,
-  onOpenAuth,
   onSignOut,
 }) {
   const fileInputRef = useRef(null);
@@ -79,6 +77,7 @@ function Header({
             type="button"
             className="btn btn-primary btn-sm"
             onClick={onInstall}
+            aria-label="Instalar aplicativo"
           >
             <Smartphone size={16} aria-hidden="true" />
             Instalar App
@@ -90,6 +89,7 @@ function Header({
           className="btn btn-secondary btn-sm"
           onClick={onExport}
           disabled={workoutsCount === 0}
+          aria-label="Exportar backup em JSON"
           title={workoutsCount === 0 ? 'Adicione treinos antes de exportar' : 'Exportar backup em JSON'}
         >
           <Download size={16} aria-hidden="true" />
@@ -100,41 +100,32 @@ function Header({
           type="button"
           className="btn btn-secondary btn-sm"
           onClick={() => fileInputRef.current?.click()}
+          aria-label="Importar backup em JSON"
           title="Importar backup em JSON"
         >
           <Upload size={16} aria-hidden="true" />
           <span className="btn-label-desktop">Importar</span>
         </button>
 
-        {isCloudConfigured &&
-          (user ? (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={onSignOut}
-              title={`Sair (${user.email})`}
-            >
-              <LogOut size={16} aria-hidden="true" />
-              <span className="btn-label-desktop">Sair</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={onOpenAuth}
-              title="Entrar ou criar conta para sincronizar"
-            >
-              <LogIn size={16} aria-hidden="true" />
-              Entrar
-            </button>
-          ))}
+        {isCloudConfigured && user && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onSignOut}
+            aria-label={`Sair da conta ${user.email}`}
+            title={`Sair (${user.email})`}
+          >
+            <LogOut size={16} aria-hidden="true" />
+            <span className="btn-label-desktop">Sair</span>
+          </button>
+        )}
 
         <input
           ref={fileInputRef}
           type="file"
           accept=".json,application/json"
           className="sr-only"
-          aria-label="Importar arquivo JSON de treinos"
+          aria-label="Selecionar arquivo JSON de treinos"
           onChange={handleFileChange}
         />
       </div>

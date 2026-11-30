@@ -147,8 +147,13 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
               setErrors((prev) => ({ ...prev, date: undefined }));
             }}
             aria-invalid={Boolean(errors.date)}
+            aria-describedby={errors.date ? 'workout-date-error' : undefined}
           />
-          {errors.date && <span className="field-error">{errors.date}</span>}
+          {errors.date && (
+            <span id="workout-date-error" className="field-error">
+              {errors.date}
+            </span>
+          )}
         </div>
 
         <div className="field-group">
@@ -164,6 +169,7 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
               setErrors((prev) => ({ ...prev, exercise: undefined }));
             }}
             aria-invalid={Boolean(errors.exercise)}
+            aria-describedby={errors.exercise ? 'workout-exercise-error' : undefined}
           >
             <option value="" disabled>
               Selecione um exercício
@@ -192,7 +198,11 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
               aria-invalid={Boolean(errors.exercise)}
             />
           )}
-          {errors.exercise && <span className="field-error">{errors.exercise}</span>}
+          {errors.exercise && (
+            <span id="workout-exercise-error" className="field-error">
+              {errors.exercise}
+            </span>
+          )}
         </div>
 
         {lastForExercise && (
@@ -361,7 +371,7 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
         </div>
 
         {(errors.weight || errors.sets || errors.reps) && (
-          <div className="field-error">
+          <div id="workout-metrics-error" className="field-error">
             {errors.weight || errors.sets || errors.reps}
           </div>
         )}
@@ -382,8 +392,13 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
               setErrors((prev) => ({ ...prev, notes: undefined }));
             }}
             aria-invalid={Boolean(errors.notes)}
+            aria-describedby={errors.notes ? 'workout-notes-error' : undefined}
           />
-          {errors.notes && <span className="field-error">{errors.notes}</span>}
+          {errors.notes && (
+            <span id="workout-notes-error" className="field-error">
+              {errors.notes}
+            </span>
+          )}
         </div>
 
         <div className="form-actions">

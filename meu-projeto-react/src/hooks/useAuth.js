@@ -20,6 +20,9 @@ function translateAuthError(error) {
   if (lower.includes('invalid email')) {
     return 'Informe um e-mail válido.';
   }
+  if (lower.includes('rate limit') || lower.includes('too many requests')) {
+    return 'Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.';
+  }
   return msg || 'Erro ao autenticar. Tente novamente.';
 }
 
@@ -89,6 +92,22 @@ export function useAuth() {
     };
   }, []);
 
+  const resetPassword = useCallback(async (email) => {
+    if (!supabase) return { ok: false, error: 'Supabase não configurado.' };
+
+    const redirectTo =
+      typeof window !== 'undefined' ? window.location.origin : undefined;
+
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo,
+    });
+
+    if (error) {
+      return { ok: false, error: translateAuthError(error) };
+    }
+    return { ok: true };
+  }, []);
+
   const signOut = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
@@ -100,6 +119,7 @@ export function useAuth() {
     isConfigured: isSupabaseConfigured,
     signIn,
     signUp,
+    resetPassword,
     signOut,
   };
 }
