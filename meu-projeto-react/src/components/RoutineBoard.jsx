@@ -14,9 +14,13 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_EXERCISES,
+  DEFAULT_SET_METHOD,
+  SET_METHODS,
   formatShortDateBR,
+  formatWeightLabel,
   getExercisePRMap,
   getLocalDateString,
+  getSetMethodLabel,
   getUniqueExercises,
   getWorkoutsByDate,
 } from '../domain/workout';
@@ -45,14 +49,16 @@ function RoutineExerciseCard({
   const [weight, setWeight] = useState(String(defaults.weight));
   const [sets, setSets] = useState(String(defaults.sets));
   const [reps, setReps] = useState(String(defaults.reps));
+  const [setMethod, setSetMethod] = useState(defaults.setMethod ?? DEFAULT_SET_METHOD);
   const [error, setError] = useState('');
 
   useEffect(() => {
     setWeight(String(defaults.weight));
     setSets(String(defaults.sets));
     setReps(String(defaults.reps));
+    setSetMethod(defaults.setMethod ?? DEFAULT_SET_METHOD);
     setError('');
-  }, [item.id, defaults.weight, defaults.sets, defaults.reps]);
+  }, [item.id, defaults.weight, defaults.sets, defaults.reps, defaults.setMethod]);
 
   const handleSave = () => {
     const res = onComplete({
@@ -60,6 +66,7 @@ function RoutineExerciseCard({
       weight,
       sets,
       reps,
+      setMethod,
       date: getLocalDateString(),
       notes: '',
     });
@@ -76,18 +83,25 @@ function RoutineExerciseCard({
     <article className={`routine-card ${completedWorkout ? 'is-done' : ''}`}>
       <div className="routine-card-top">
         <div>
-          <h3 className="routine-card-title">{item.exercise}</h3>
+          <div className="routine-card-title-row">
+            <h3 className="routine-card-title">{item.exercise}</h3>
+            {setMethod !== DEFAULT_SET_METHOD && (
+              <span className="method-badge">
+                {getSetMethodLabel(setMethod, { short: true })}
+              </span>
+            )}
+          </div>
           <p className="routine-card-ref tabular-nums">
             {defaults.source === 'history'
-              ? `Último (${formatShortDateBR(defaults.lastDate)}): ${defaults.weight} kg · ${defaults.sets}×${defaults.reps}`
-              : `Meta inicial: ${defaults.weight} kg · ${defaults.sets}×${defaults.reps}`}
+              ? `Último (${formatShortDateBR(defaults.lastDate)}): ${formatWeightLabel(defaults.weight)} · ${defaults.sets}×${defaults.reps}`
+              : `Meta inicial: ${formatWeightLabel(defaults.weight)} · ${defaults.sets}×${defaults.reps}`}
           </p>
         </div>
 
         {completedWorkout && (
           <span className="pr-badge" title="Registrado no histórico de hoje">
             <Check size={12} aria-hidden="true" />
-            Feito hoje ({completedWorkout.weight} kg)
+            Feito hoje ({formatWeightLabel(completedWorkout.weight)})
           </span>
         )}
       </div>
@@ -95,12 +109,25 @@ function RoutineExerciseCard({
       <div className="routine-card-controls">
         <div className="form-row">
           <div className="field-group">
-            <span className="field-label">Carga (kg)</span>
+            <div className="field-label-row">
+              <span className="field-label">Carga (kg)</span>
+              <button
+                type="button"
+                className={`zero-weight-toggle ${String(weight).trim() === '0' ? 'is-active' : ''}`}
+                aria-pressed={String(weight).trim() === '0'}
+                onClick={() => {
+                  setWeight('0');
+                  setError('');
+                }}
+              >
+                Sem carga
+              </button>
+            </div>
             <div className="stepper-control">
               <button
                 type="button"
                 className="stepper-btn"
-                onClick={() => setWeight((v) => stepValue(v, -2.5, 0.5, 1000, true))}
+                onClick={() => setWeight((v) => stepValue(v, -2.5, 0, 1000, true))}
                 aria-label={`Diminuir carga de ${item.exercise}`}
               >
                 <Minus size={14} />
@@ -109,7 +136,7 @@ function RoutineExerciseCard({
                 type="number"
                 inputMode="decimal"
                 step="0.5"
-                min="0.5"
+                min="0"
                 max="1000"
                 className="input-control stepper-input"
                 value={weight}
@@ -122,7 +149,7 @@ function RoutineExerciseCard({
               <button
                 type="button"
                 className="stepper-btn"
-                onClick={() => setWeight((v) => stepValue(v, 2.5, 0.5, 1000, true))}
+                onClick={() => setWeight((v) => stepValue(v, 2.5, 0, 1000, true))}
                 aria-label={`Aumentar carga de ${item.exercise}`}
               >
                 <Plus size={14} />
@@ -201,13 +228,34 @@ function RoutineExerciseCard({
           </div>
         </div>
 
+        <div className="field-group">
+          <label className="field-label" htmlFor={`routine-method-${item.id}`}>
+            Método de Série
+          </label>
+          <select
+            id={`routine-method-${item.id}`}
+            className="input-control"
+            value={setMethod}
+            onChange={(e) => {
+              setSetMethod(e.target.value);
+              setError('');
+            }}
+          >
+            {SET_METHODS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
         {error && <span className="field-error">{error}</span>}
 
         <div className="routine-card-actions">
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => setWeight((v) => stepValue(v, 2.5, 0.5, 1000, true))}
+            onClick={() => setWeight((v) => stepValue(v, 2.5, 0, 1000, true))}
             title="Aumentar 2.5 kg para sobrecarga progressiva"
           >
             <TrendingUp size={14} aria-hidden="true" />
@@ -245,7 +293,12 @@ function RoutineBoard({
   const [selectedDay, setSelectedDay] = useState(todayWeekday);
   const [isEditing, setIsEditing] = useState(false);
   const [editingExerciseId, setEditingExerciseId] = useState(null);
-  const [editDraft, setEditDraft] = useState({ weight: '', sets: '', reps: '' });
+  const [editDraft, setEditDraft] = useState({
+    weight: '',
+    sets: '',
+    reps: '',
+    setMethod: DEFAULT_SET_METHOD,
+  });
   const [editError, setEditError] = useState('');
 
   // Estado do formulário de adicionar exercício na rotina
@@ -254,6 +307,7 @@ function RoutineBoard({
   const [targetWeight, setTargetWeight] = useState('40');
   const [targetSets, setTargetSets] = useState('3');
   const [targetReps, setTargetReps] = useState('10');
+  const [targetMethod, setTargetMethod] = useState(DEFAULT_SET_METHOD);
   const [addError, setAddError] = useState('');
   const [copyTargetDay, setCopyTargetDay] = useState('');
 
@@ -299,6 +353,7 @@ function RoutineBoard({
       targetWeight,
       targetSets,
       targetReps,
+      setMethod: targetMethod,
     });
 
     if (!res.ok) {
@@ -309,6 +364,7 @@ function RoutineBoard({
 
     setSelectedOption('');
     setCustomExercise('');
+    setTargetMethod(DEFAULT_SET_METHOD);
     setAddError('');
   };
 
@@ -401,9 +457,16 @@ function RoutineBoard({
                   <li key={ex.id} className="routine-edit-item-wrap">
                     <div className="routine-edit-item">
                       <div className="routine-edit-info">
-                        <strong>{ex.exercise}</strong>
+                        <div className="routine-edit-title-row">
+                          <strong>{ex.exercise}</strong>
+                          {ex.setMethod && ex.setMethod !== DEFAULT_SET_METHOD && (
+                            <span className="method-badge">
+                              {getSetMethodLabel(ex.setMethod, { short: true })}
+                            </span>
+                          )}
+                        </div>
                         <span className="tabular-nums">
-                          Meta: {ex.targetWeight} kg · {ex.targetSets}×{ex.targetReps}
+                          Meta: {formatWeightLabel(ex.targetWeight)} · {ex.targetSets}×{ex.targetReps}
                         </span>
                       </div>
                       <div className="routine-edit-actions">
@@ -420,6 +483,7 @@ function RoutineBoard({
                                 weight: String(ex.targetWeight),
                                 sets: String(ex.targetSets),
                                 reps: String(ex.targetReps),
+                                setMethod: ex.setMethod ?? DEFAULT_SET_METHOD,
                               });
                               setEditError('');
                             }
@@ -462,12 +526,27 @@ function RoutineBoard({
                       <div className="routine-inline-edit">
                         <div className="form-row">
                           <div className="field-group">
-                            <span className="field-label">Carga (kg)</span>
+                            <div className="field-label-row">
+                              <span className="field-label">Carga (kg)</span>
+                              <button
+                                type="button"
+                                className={`zero-weight-toggle ${String(editDraft.weight).trim() === '0' ? 'is-active' : ''}`}
+                                aria-pressed={String(editDraft.weight).trim() === '0'}
+                                onClick={() =>
+                                  setEditDraft((prev) => ({
+                                    ...prev,
+                                    weight: String(prev.weight).trim() === '0' ? '' : '0',
+                                  }))
+                                }
+                              >
+                                Sem carga
+                              </button>
+                            </div>
                             <input
                               type="number"
                               inputMode="decimal"
                               step="0.5"
-                              min="0.5"
+                              min="0"
                               max="1000"
                               className="input-control"
                               value={editDraft.weight}
@@ -505,6 +584,22 @@ function RoutineBoard({
                             />
                           </div>
                         </div>
+                        <div className="field-group" style={{ marginTop: '0.5rem' }}>
+                          <span className="field-label">Método de Série</span>
+                          <select
+                            className="input-control"
+                            value={editDraft.setMethod}
+                            onChange={(e) =>
+                              setEditDraft((prev) => ({ ...prev, setMethod: e.target.value }))
+                            }
+                          >
+                            {SET_METHODS.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                         {editError && <span className="field-error">{editError}</span>}
                         <div className="routine-inline-edit-actions">
                           <button
@@ -516,6 +611,7 @@ function RoutineBoard({
                                 targetWeight: editDraft.weight,
                                 targetSets: editDraft.sets,
                                 targetReps: editDraft.reps,
+                                setMethod: editDraft.setMethod,
                               });
                               if (res && !res.ok) {
                                 const firstErr = Object.values(res.errors ?? {})[0];
@@ -591,15 +687,27 @@ function RoutineBoard({
 
             <div className="form-row">
               <div className="field-group">
-                <label className="field-label" htmlFor="routine-target-weight">
-                  Carga inicial (kg)
-                </label>
+                <div className="field-label-row">
+                  <label className="field-label" htmlFor="routine-target-weight">
+                    Carga inicial (kg)
+                  </label>
+                  <button
+                    type="button"
+                    className={`zero-weight-toggle ${String(targetWeight).trim() === '0' ? 'is-active' : ''}`}
+                    aria-pressed={String(targetWeight).trim() === '0'}
+                    onClick={() =>
+                      setTargetWeight((v) => (String(v).trim() === '0' ? '40' : '0'))
+                    }
+                  >
+                    Sem carga
+                  </button>
+                </div>
                 <input
                   id="routine-target-weight"
                   type="number"
                   inputMode="decimal"
                   step="0.5"
-                  min="0.5"
+                  min="0"
                   max="1000"
                   className="input-control"
                   value={targetWeight}
@@ -636,6 +744,24 @@ function RoutineBoard({
                   onChange={(e) => setTargetReps(e.target.value)}
                 />
               </div>
+            </div>
+
+            <div className="field-group">
+              <label className="field-label" htmlFor="routine-target-method">
+                Método de Série
+              </label>
+              <select
+                id="routine-target-method"
+                className="input-control"
+                value={targetMethod}
+                onChange={(e) => setTargetMethod(e.target.value)}
+              >
+                {SET_METHODS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {addError && <span className="field-error">{addError}</span>}

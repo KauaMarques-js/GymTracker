@@ -10,7 +10,10 @@ import {
 } from 'recharts';
 import { Activity, TrendingUp } from 'lucide-react';
 import {
+  DEFAULT_SET_METHOD,
   computeExerciseProgress,
+  formatWeightLabel,
+  getSetMethodLabel,
   getUniqueExercises,
   getExercisePRMap,
 } from '../domain/workout';
@@ -32,16 +35,21 @@ function ChartTooltip({ active, payload }) {
     <div className="chart-tooltip">
       <div className="chart-tooltip-date">{data.fullDate}</div>
       <div className="tabular-nums">
-        Carga: <strong>{data.weight} kg</strong>
+        Carga: <strong>{formatWeightLabel(data.weight)}</strong>
       </div>
       <div className="tabular-nums">
         Séries × Reps: <strong>{data.sets} × {data.reps}</strong>
       </div>
+      {data.setMethod && data.setMethod !== DEFAULT_SET_METHOD && (
+        <div className="tabular-nums">
+          Método: <strong>{getSetMethodLabel(data.setMethod, { short: true })}</strong>
+        </div>
+      )}
       <div className="tabular-nums">
-        1RM Est.: <strong>{data.estimated1RM} kg</strong>
+        1RM Est.: <strong>{data.weight > 0 ? `${data.estimated1RM} kg` : '—'}</strong>
       </div>
       <div className="tabular-nums">
-        Volume: <strong>{data.volume.toLocaleString('pt-BR')} kg</strong>
+        Volume: <strong>{data.weight > 0 ? `${data.volume.toLocaleString('pt-BR')} kg` : '—'}</strong>
       </div>
       {data.isPR && <span className="chart-tooltip-pr">PR de Carga</span>}
     </div>
@@ -137,16 +145,20 @@ function ProgressChart({ workouts }) {
             <div className="exercise-summary-bar">
               <div>
                 <span className="summary-stat-label">PR de Carga</span>
-                <span className="summary-stat-value">{prSummary.maxWeight} kg</span>
+                <span className="summary-stat-value">
+                  {prSummary.maxWeight > 0 ? `${prSummary.maxWeight} kg` : 'Sem carga'}
+                </span>
               </div>
               <div>
                 <span className="summary-stat-label">Melhor 1RM Est.</span>
-                <span className="summary-stat-value">{prSummary.max1RM} kg</span>
+                <span className="summary-stat-value">
+                  {prSummary.max1RM > 0 ? `${prSummary.max1RM} kg` : '—'}
+                </span>
               </div>
               <div>
                 <span className="summary-stat-label">Último Treino</span>
                 <span className="summary-stat-value">
-                  {prSummary.lastWorkout.weight} kg ({prSummary.lastWorkout.sets}×{prSummary.lastWorkout.reps})
+                  {formatWeightLabel(prSummary.lastWorkout.weight)} ({prSummary.lastWorkout.sets}×{prSummary.lastWorkout.reps})
                 </span>
               </div>
             </div>

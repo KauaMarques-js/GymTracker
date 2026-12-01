@@ -1,13 +1,105 @@
 export const DEFAULT_EXERCISES = [
+  // Peito
   'Supino Reto',
-  'Agachamento Livre',
-  'Levantamento Terra',
-  'Desenvolvimento',
+  'Supino Inclinado',
+  'Supino Declinado',
+  'Supino com Halteres',
+  'Crucifixo',
+  'Crossover',
+  'Peck Deck (Voador)',
+  'Flexão de Braço',
+  'Paralelas (Mergulho)',
+  // Costas
   'Puxada Frontal',
+  'Puxada Triângulo',
+  'Barra Fixa',
   'Remada Curvada',
-  'Leg Press',
+  'Remada Baixa',
+  'Remada Unilateral (Serrote)',
+  'Remada Cavalinho',
+  'Pulldown',
+  'Levantamento Terra',
+  // Ombros e Trapézio
+  'Desenvolvimento',
+  'Desenvolvimento com Halteres',
+  'Elevação Lateral',
+  'Elevação Frontal',
+  'Crucifixo Inverso',
+  'Face Pull',
+  'Encolhimento de Ombros',
+  // Bíceps e Antebraço
   'Rosca Direta',
+  'Rosca Alternada',
+  'Rosca Martelo',
+  'Rosca Scott',
+  'Rosca Concentrada',
+  'Rosca Inversa',
+  // Tríceps
+  'Tríceps Pulley',
+  'Tríceps Corda',
+  'Tríceps Testa',
+  'Tríceps Francês',
+  'Tríceps Banco',
+  // Pernas e Glúteos
+  'Agachamento Livre',
+  'Agachamento Búlgaro',
+  'Agachamento Hack',
+  'Agachamento Sumô',
+  'Leg Press',
+  'Cadeira Extensora',
+  'Mesa Flexora',
+  'Cadeira Flexora',
+  'Stiff',
+  'Afundo (Passada)',
+  'Elevação Pélvica',
+  'Cadeira Abdutora',
+  'Cadeira Adutora',
+  'Panturrilha em Pé',
+  'Panturrilha Sentado',
+  // Core / Peso Corporal
+  'Abdominal Supra',
+  'Abdominal Infra',
+  'Abdominal Remador',
+  'Abdominal na Polia',
+  'Prancha',
+  'Elevação de Pernas na Barra',
+  'Hiperextensão Lombar',
 ];
+
+export const DEFAULT_SET_METHOD = 'normal';
+
+export const SET_METHODS = [
+  { id: 'normal', label: 'Tradicional (Normal)', shortLabel: 'Normal' },
+  { id: 'feeder', label: 'Feeder (Preparatória)', shortLabel: 'Feeder' },
+  { id: 'warmup', label: 'Aquecimento', shortLabel: 'Aquecimento' },
+  { id: 'working', label: 'Série de Trabalho', shortLabel: 'Trabalho' },
+  { id: 'top_set', label: 'Top Set', shortLabel: 'Top Set' },
+  { id: 'back_off', label: 'Back-off Set', shortLabel: 'Back-off' },
+  { id: 'rest_pause', label: 'Rest-Pause', shortLabel: 'Rest-Pause' },
+  { id: 'cluster', label: 'Cluster Set', shortLabel: 'Cluster' },
+  { id: 'pyramid', label: 'Pirâmide', shortLabel: 'Pirâmide' },
+  { id: 'drop_set', label: 'Drop-Set', shortLabel: 'Drop-Set' },
+  { id: 'bi_set', label: 'Bi-Set / Super-Set', shortLabel: 'Bi-Set' },
+  { id: 'myo_reps', label: 'Myo-Reps', shortLabel: 'Myo-Reps' },
+  { id: 'fst7', label: 'FST-7', shortLabel: 'FST-7' },
+  { id: 'isometric', label: 'Isometria', shortLabel: 'Isometria' },
+];
+
+const SET_METHOD_MAP = new Map(SET_METHODS.map((m) => [m.id, m]));
+
+export function normalizeSetMethod(value) {
+  return typeof value === 'string' && SET_METHOD_MAP.has(value)
+    ? value
+    : DEFAULT_SET_METHOD;
+}
+
+export function getSetMethodLabel(methodId, { short = false } = {}) {
+  const method = SET_METHOD_MAP.get(methodId);
+  if (!method) {
+    return short ? 'Normal' : 'Tradicional (Normal)';
+  }
+  return short ? method.shortLabel : method.label;
+}
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -72,6 +164,17 @@ export function formatShortDateBR(isoDate) {
 }
 
 /**
+ * Formata a carga para exibição, retornando "Sem carga" quando zerada.
+ */
+export function formatWeightLabel(weight) {
+  const w = Number(weight);
+  if (!Number.isFinite(w) || w <= 0) {
+    return 'Sem carga';
+  }
+  return `${w} kg`;
+}
+
+/**
  * Normaliza espaços extras no nome do exercício.
  */
 export function normalizeExerciseName(name) {
@@ -107,7 +210,15 @@ export function calculateVolume(weight, reps, sets = 1) {
 /**
  * Valida e normaliza os dados de entrada de um treino.
  */
-export function validateWorkoutInput({ exercise, weight, reps, sets = 1, date, notes = '' }) {
+export function validateWorkoutInput({
+  exercise,
+  weight,
+  reps,
+  sets = 1,
+  setMethod = DEFAULT_SET_METHOD,
+  date,
+  notes = '',
+}) {
   const errors = {};
 
   const normalizedExercise = normalizeExerciseName(exercise);
@@ -115,9 +226,14 @@ export function validateWorkoutInput({ exercise, weight, reps, sets = 1, date, n
     errors.exercise = 'Informe um exercício entre 2 e 60 caracteres.';
   }
 
-  const parsedWeight = Number(weight);
-  if (!Number.isFinite(parsedWeight) || parsedWeight <= 0 || parsedWeight > 1000) {
-    errors.weight = 'A carga deve ser maior que 0 e até 1000 kg.';
+  const isBlankWeight =
+    weight === '' ||
+    weight === null ||
+    weight === undefined ||
+    (typeof weight === 'string' && weight.trim() === '');
+  const parsedWeight = isBlankWeight ? NaN : Number(weight);
+  if (!Number.isFinite(parsedWeight) || parsedWeight < 0 || parsedWeight > 1000) {
+    errors.weight = 'A carga deve estar entre 0 e 1000 kg.';
   }
 
   const parsedReps = Number(reps);
@@ -139,6 +255,15 @@ export function validateWorkoutInput({ exercise, weight, reps, sets = 1, date, n
     errors.notes = 'As observações devem ter no máximo 200 caracteres.';
   }
 
+  let normalizedSetMethod = DEFAULT_SET_METHOD;
+  if (setMethod !== undefined && setMethod !== null && setMethod !== '') {
+    if (typeof setMethod !== 'string' || !SET_METHOD_MAP.has(setMethod)) {
+      errors.setMethod = 'Selecione um método de série válido.';
+    } else {
+      normalizedSetMethod = setMethod;
+    }
+  }
+
   const valid = Object.keys(errors).length === 0;
 
   return {
@@ -150,6 +275,7 @@ export function validateWorkoutInput({ exercise, weight, reps, sets = 1, date, n
           weight: Math.round(parsedWeight * 10) / 10,
           reps: parsedReps,
           sets: parsedSets,
+          setMethod: normalizedSetMethod,
           date,
           notes: normalizedNotes,
         }
@@ -172,6 +298,7 @@ export function sanitizeWorkoutRecord(raw) {
     weight: raw.weight,
     reps: raw.reps,
     sets: setsValue,
+    setMethod: normalizeSetMethod(raw.setMethod),
     date: raw.date,
     notes: notesValue,
   });
@@ -274,7 +401,7 @@ export function computeDashboardMetrics(workouts) {
   for (const w of workouts) {
     totalVolume += calculateVolume(w.weight, w.reps, w.sets);
     const est1RM = calculateEstimated1RM(w.weight, w.reps);
-    if (!best1RM || est1RM > best1RM.value) {
+    if (est1RM > 0 && (!best1RM || est1RM > best1RM.value)) {
       best1RM = { value: est1RM, exercise: w.exercise };
     }
   }
@@ -299,10 +426,10 @@ export function computeExerciseProgress(workouts, exerciseName) {
     .filter((w) => normalizeExerciseName(w.exercise).toLowerCase() === targetKey)
     .sort(compareWorkoutsChronological);
 
-  let runningMaxWeight = -Infinity;
+  let runningMaxWeight = 0;
 
   return filtered.map((w) => {
-    const isPR = w.weight > runningMaxWeight;
+    const isPR = w.weight > 0 && w.weight > runningMaxWeight;
     if (isPR) {
       runningMaxWeight = w.weight;
     }

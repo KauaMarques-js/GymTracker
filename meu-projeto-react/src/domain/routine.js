@@ -1,4 +1,10 @@
-import { generateId, normalizeExerciseName } from './workout';
+import {
+  DEFAULT_SET_METHOD,
+  SET_METHODS,
+  generateId,
+  normalizeExerciseName,
+  normalizeSetMethod,
+} from './workout';
 
 export const WEEKDAYS = [
   { id: 1, short: 'Seg', label: 'Segunda-feira' },
@@ -29,12 +35,19 @@ export function createEmptyRoutine() {
 export function createStarterRoutine() {
   const base = createEmptyRoutine();
 
-  const makeExercise = (exercise, targetWeight, targetSets, targetReps) => ({
+  const makeExercise = (
+    exercise,
+    targetWeight,
+    targetSets,
+    targetReps,
+    setMethod = DEFAULT_SET_METHOD
+  ) => ({
     id: generateId(),
     exercise,
     targetWeight,
     targetSets,
     targetReps,
+    setMethod,
   });
 
   const pushDay = [
@@ -79,6 +92,7 @@ export function validateRoutineExerciseInput({
   targetWeight,
   targetSets = 3,
   targetReps = 10,
+  setMethod = DEFAULT_SET_METHOD,
 }) {
   const errors = {};
 
@@ -87,9 +101,14 @@ export function validateRoutineExerciseInput({
     errors.exercise = 'Informe um exercício entre 2 e 60 caracteres.';
   }
 
-  const parsedWeight = Number(targetWeight);
-  if (!Number.isFinite(parsedWeight) || parsedWeight <= 0 || parsedWeight > 1000) {
-    errors.targetWeight = 'A carga deve ser maior que 0 e até 1000 kg.';
+  const isBlankWeight =
+    targetWeight === '' ||
+    targetWeight === null ||
+    targetWeight === undefined ||
+    (typeof targetWeight === 'string' && targetWeight.trim() === '');
+  const parsedWeight = isBlankWeight ? NaN : Number(targetWeight);
+  if (!Number.isFinite(parsedWeight) || parsedWeight < 0 || parsedWeight > 1000) {
+    errors.targetWeight = 'A carga deve estar entre 0 e 1000 kg.';
   }
 
   const parsedSets = Number(targetSets);
@@ -100,6 +119,16 @@ export function validateRoutineExerciseInput({
   const parsedReps = Number(targetReps);
   if (!Number.isInteger(parsedReps) || parsedReps < 1 || parsedReps > 200) {
     errors.targetReps = 'As repetições devem ser um inteiro entre 1 e 200.';
+  }
+
+  let normalizedSetMethod = DEFAULT_SET_METHOD;
+  if (setMethod !== undefined && setMethod !== null && setMethod !== '') {
+    const isKnownMethod = SET_METHODS.some((m) => m.id === setMethod);
+    if (!isKnownMethod) {
+      errors.setMethod = 'Selecione um método de série válido.';
+    } else {
+      normalizedSetMethod = setMethod;
+    }
   }
 
   const valid = Object.keys(errors).length === 0;
@@ -113,6 +142,7 @@ export function validateRoutineExerciseInput({
           targetWeight: Math.round(parsedWeight * 10) / 10,
           targetSets: parsedSets,
           targetReps: parsedReps,
+          setMethod: normalizedSetMethod,
         }
       : null,
   };
@@ -126,6 +156,7 @@ function sanitizeRoutineExercise(raw) {
     targetWeight: raw.targetWeight ?? raw.weight,
     targetSets: raw.targetSets ?? raw.sets ?? 3,
     targetReps: raw.targetReps ?? raw.reps ?? 10,
+    setMethod: normalizeSetMethod(raw.setMethod),
   });
 
   if (!validation.valid) return null;
@@ -170,12 +201,17 @@ export function sanitizeRoutine(raw) {
 export function resolveExerciseDefaults(routineExercise, prMap) {
   const key = normalizeExerciseName(routineExercise.exercise).toLowerCase();
   const historyInfo = prMap instanceof Map ? prMap.get(key) : null;
+  const plannedMethod = normalizeSetMethod(routineExercise.setMethod);
 
   if (historyInfo?.lastWorkout) {
     return {
       weight: historyInfo.lastWorkout.weight,
       sets: historyInfo.lastWorkout.sets ?? 1,
       reps: historyInfo.lastWorkout.reps,
+      setMethod:
+        plannedMethod !== DEFAULT_SET_METHOD
+          ? plannedMethod
+          : normalizeSetMethod(historyInfo.lastWorkout.setMethod),
       source: 'history',
       lastDate: historyInfo.lastWorkout.date,
     };
@@ -185,6 +221,7 @@ export function resolveExerciseDefaults(routineExercise, prMap) {
     weight: routineExercise.targetWeight,
     sets: routineExercise.targetSets,
     reps: routineExercise.targetReps,
+    setMethod: plannedMethod,
     source: 'plan',
     lastDate: null,
   };

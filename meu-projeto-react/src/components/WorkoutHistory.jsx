@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { History, Search, Pencil, Trash2, Trophy } from 'lucide-react';
 import {
+  DEFAULT_SET_METHOD,
   formatDateBR,
+  formatWeightLabel,
+  getSetMethodLabel,
   calculateVolume,
   calculateEstimated1RM,
   getUniqueExercises,
@@ -34,7 +37,10 @@ function WorkoutHistory({ workouts, onEdit, onDelete }) {
         if (query) {
           const matchesExercise = w.exercise.toLowerCase().includes(query);
           const matchesNotes = (w.notes ?? '').toLowerCase().includes(query);
-          return matchesExercise || matchesNotes;
+          const matchesMethod =
+            getSetMethodLabel(w.setMethod).toLowerCase().includes(query) ||
+            getSetMethodLabel(w.setMethod, { short: true }).toLowerCase().includes(query);
+          return matchesExercise || matchesNotes || matchesMethod;
         }
         return true;
       });
@@ -93,7 +99,8 @@ function WorkoutHistory({ workouts, onEdit, onDelete }) {
         <ul className="history-list">
           {filteredWorkouts.map((workout) => {
             const prInfo = prMap.get(workout.exercise.toLowerCase());
-            const isMaxWeightPR = prInfo && workout.weight === prInfo.maxWeight;
+            const isMaxWeightPR =
+              prInfo && prInfo.maxWeight > 0 && workout.weight === prInfo.maxWeight;
             const volume = calculateVolume(workout.weight, workout.reps, workout.sets);
             const est1RM = calculateEstimated1RM(workout.weight, workout.reps);
             const isConfirming = confirmDeleteId === workout.id;
@@ -103,6 +110,11 @@ function WorkoutHistory({ workouts, onEdit, onDelete }) {
                 <div className="history-item-main">
                   <div className="history-item-title-row">
                     <span className="history-item-exercise">{workout.exercise}</span>
+                    {workout.setMethod && workout.setMethod !== DEFAULT_SET_METHOD && (
+                      <span className="method-badge" title={getSetMethodLabel(workout.setMethod)}>
+                        {getSetMethodLabel(workout.setMethod, { short: true })}
+                      </span>
+                    )}
                     {isMaxWeightPR && (
                       <span className="pr-badge" title="Maior carga registrada neste exercício">
                         <Trophy size={11} aria-hidden="true" />
@@ -114,10 +126,16 @@ function WorkoutHistory({ workouts, onEdit, onDelete }) {
                   <div className="history-item-meta">
                     <span>{formatDateBR(workout.date)}</span>
                     <span>
-                      <strong>{workout.weight} kg</strong> · {workout.sets}×{workout.reps}
+                      <strong>{formatWeightLabel(workout.weight)}</strong> · {workout.sets}×{workout.reps}
                     </span>
-                    <span>Vol: {volume.toLocaleString('pt-BR')} kg</span>
-                    <span>1RM Est: {est1RM} kg</span>
+                    {workout.weight > 0 ? (
+                      <>
+                        <span>Vol: {volume.toLocaleString('pt-BR')} kg</span>
+                        <span>1RM Est: {est1RM} kg</span>
+                      </>
+                    ) : (
+                      <span>Total: {workout.sets * workout.reps} reps</span>
+                    )}
                   </div>
 
                   {workout.notes && (

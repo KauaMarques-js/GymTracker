@@ -5,13 +5,18 @@ create table if not exists public.workouts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
   exercise text not null check (char_length(trim(exercise)) between 2 and 60),
-  weight numeric(6,1) not null check (weight > 0 and weight <= 1000),
+  weight numeric(6,1) not null check (weight >= 0 and weight <= 1000),
   sets smallint not null default 1 check (sets between 1 and 50),
   reps smallint not null check (reps between 1 and 200),
+  set_method text not null default 'normal',
   workout_date date not null,
   notes text not null default '' check (char_length(notes) <= 200),
   created_at timestamptz not null default now()
 );
+
+alter table public.workouts add column if not exists set_method text not null default 'normal';
+alter table public.workouts drop constraint if exists workouts_weight_check;
+alter table public.workouts add constraint workouts_weight_check check (weight >= 0 and weight <= 1000);
 
 create index if not exists workouts_user_date_idx
   on public.workouts (user_id, workout_date desc, created_at desc);

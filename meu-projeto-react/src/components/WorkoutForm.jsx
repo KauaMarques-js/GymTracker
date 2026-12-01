@@ -2,6 +2,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { PlusCircle, Save, RotateCcw, X, Minus, Plus, TrendingUp } from 'lucide-react';
 import {
   DEFAULT_EXERCISES,
+  DEFAULT_SET_METHOD,
+  SET_METHODS,
+  formatWeightLabel,
   getLocalDateString,
   getUniqueExercises,
   getExercisePRMap,
@@ -24,6 +27,7 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
   const [weight, setWeight] = useState('');
   const [sets, setSets] = useState('3');
   const [reps, setReps] = useState('');
+  const [setMethod, setSetMethod] = useState(DEFAULT_SET_METHOD);
   const [notes, setNotes] = useState('');
   const [errors, setErrors] = useState({});
 
@@ -54,6 +58,7 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
       setWeight(String(editingWorkout.weight));
       setSets(String(editingWorkout.sets ?? 1));
       setReps(String(editingWorkout.reps));
+      setSetMethod(editingWorkout.setMethod ?? DEFAULT_SET_METHOD);
       setNotes(editingWorkout.notes ?? '');
       setErrors({});
     }
@@ -74,6 +79,7 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
     setWeight('');
     setSets('3');
     setReps('');
+    setSetMethod(DEFAULT_SET_METHOD);
     setNotes('');
     setErrors({});
   };
@@ -84,6 +90,7 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
     setWeight(String(nextWeight));
     setSets(String(lastForExercise.sets ?? 1));
     setReps(String(lastForExercise.reps));
+    setSetMethod(lastForExercise.setMethod ?? DEFAULT_SET_METHOD);
     setErrors({});
   };
 
@@ -95,6 +102,7 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
       weight,
       sets,
       reps,
+      setMethod,
       date,
       notes,
     };
@@ -208,7 +216,7 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
         {lastForExercise && (
           <div className="quick-repeat-banner">
             <span className="tabular-nums">
-              Último: <strong>{lastForExercise.weight} kg</strong> ({lastForExercise.sets}×{lastForExercise.reps})
+              Último: <strong>{formatWeightLabel(lastForExercise.weight)}</strong> ({lastForExercise.sets}×{lastForExercise.reps})
             </span>
             <div className="quick-repeat-actions">
               <button
@@ -234,15 +242,28 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
 
         <div className="form-row">
           <div className="field-group">
-            <label className="field-label" htmlFor="workout-weight">
-              Carga (kg)
-            </label>
+            <div className="field-label-row">
+              <label className="field-label" htmlFor="workout-weight">
+                Carga (kg)
+              </label>
+              <button
+                type="button"
+                className={`zero-weight-toggle ${weight.trim() === '0' ? 'is-active' : ''}`}
+                aria-pressed={weight.trim() === '0'}
+                onClick={() => {
+                  setWeight((v) => (v.trim() === '0' ? '' : '0'));
+                  setErrors((prev) => ({ ...prev, weight: undefined }));
+                }}
+              >
+                Sem carga
+              </button>
+            </div>
             <div className="stepper-control">
               <button
                 type="button"
                 className="stepper-btn"
                 onClick={() => {
-                  setWeight((v) => stepNumericValue(v, -2.5, 0.5, 1000, true));
+                  setWeight((v) => stepNumericValue(v, -2.5, 0, 1000, true));
                   setErrors((prev) => ({ ...prev, weight: undefined }));
                 }}
                 aria-label="Diminuir carga em 2.5 kg"
@@ -254,9 +275,9 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
                 type="number"
                 inputMode="decimal"
                 className="input-control stepper-input"
-                placeholder="60"
+                placeholder="0 ou 60"
                 step="0.5"
-                min="0.5"
+                min="0"
                 max="1000"
                 value={weight}
                 onChange={(e) => {
@@ -269,7 +290,7 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
                 type="button"
                 className="stepper-btn"
                 onClick={() => {
-                  setWeight((v) => stepNumericValue(v, 2.5, 0.5, 1000, true));
+                  setWeight((v) => stepNumericValue(v, 2.5, 0, 1000, true));
                   setErrors((prev) => ({ ...prev, weight: undefined }));
                 }}
                 aria-label="Aumentar carga em 2.5 kg"
@@ -375,6 +396,29 @@ function WorkoutForm({ workouts, editingWorkout, onSubmit, onCancelEdit }) {
             {errors.weight || errors.sets || errors.reps}
           </div>
         )}
+
+        <div className="field-group">
+          <label className="field-label" htmlFor="workout-set-method">
+            Método de Série
+          </label>
+          <select
+            id="workout-set-method"
+            className="input-control"
+            value={setMethod}
+            onChange={(e) => {
+              setSetMethod(e.target.value);
+              setErrors((prev) => ({ ...prev, setMethod: undefined }));
+            }}
+            aria-invalid={Boolean(errors.setMethod)}
+          >
+            {SET_METHODS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+          {errors.setMethod && <span className="field-error">{errors.setMethod}</span>}
+        </div>
 
         <div className="field-group">
           <label className="field-label" htmlFor="workout-notes">

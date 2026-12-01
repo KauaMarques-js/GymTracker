@@ -1,4 +1,4 @@
-import { generateId, sanitizeWorkoutRecord } from '../domain/workout';
+import { DEFAULT_SET_METHOD, generateId, sanitizeWorkoutRecord } from '../domain/workout';
 import { sanitizeRoutine } from '../domain/routine';
 import { supabase } from './supabaseClient';
 
@@ -6,7 +6,7 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const WORKOUT_COLUMNS =
-  'id, user_id, exercise, weight, sets, reps, workout_date, notes, created_at';
+  'id, user_id, exercise, weight, sets, reps, set_method, workout_date, notes, created_at';
 
 export function isValidUuid(value) {
   return typeof value === 'string' && UUID_REGEX.test(value);
@@ -26,6 +26,7 @@ export function mapRowToWorkout(row) {
     weight: Number(row.weight),
     sets: Number(row.sets ?? 1),
     reps: Number(row.reps),
+    setMethod: row.set_method ?? DEFAULT_SET_METHOD,
     date: row.workout_date,
     notes: row.notes ?? '',
     createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
@@ -41,6 +42,7 @@ export function mapWorkoutToRow(userId, workout) {
     weight: workout.weight,
     sets: workout.sets ?? 1,
     reps: workout.reps,
+    set_method: workout.setMethod ?? DEFAULT_SET_METHOD,
     workout_date: workout.date,
     notes: workout.notes ?? '',
     created_at: new Date(createdMs).toISOString(),

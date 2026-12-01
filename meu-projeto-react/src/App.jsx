@@ -5,7 +5,13 @@ import { useWorkouts } from './hooks/useWorkouts';
 import { useRoutine } from './hooks/useRoutine';
 import { usePwa } from './hooks/usePwa';
 import { exportWorkoutsJSON, MAX_IMPORT_BYTES } from './services/workoutStorage';
-import { getLocalDateString, getWorkoutsByDate } from './domain/workout';
+import {
+  DEFAULT_SET_METHOD,
+  formatWeightLabel,
+  getLocalDateString,
+  getSetMethodLabel,
+  getWorkoutsByDate,
+} from './domain/workout';
 import AuthScreen from './components/AuthScreen';
 import Header from './components/Header';
 import KpiGrid from './components/KpiGrid';
@@ -81,7 +87,13 @@ function App() {
     (payload) => {
       const res = addWorkout(payload);
       if (res.ok) {
-        showToast(`${payload.exercise} (${payload.weight} kg) salvo no histórico!`);
+        const methodSuffix =
+          payload.setMethod && payload.setMethod !== DEFAULT_SET_METHOD
+            ? ` · ${getSetMethodLabel(payload.setMethod, { short: true })}`
+            : '';
+        showToast(
+          `${payload.exercise} (${formatWeightLabel(payload.weight)}${methodSuffix}) salvo no histórico!`
+        );
       }
       return res;
     },
@@ -286,9 +298,19 @@ function App() {
                       <ul className="today-list">
                         {todayWorkouts.map((item) => (
                           <li key={item.id} className="today-item tabular-nums">
-                            <span className="today-item-name">{item.exercise}</span>
+                            <span className="today-item-name">
+                              {item.exercise}
+                              {item.setMethod && item.setMethod !== DEFAULT_SET_METHOD && (
+                                <span
+                                  className="method-badge"
+                                  style={{ marginLeft: '0.4rem' }}
+                                >
+                                  {getSetMethodLabel(item.setMethod, { short: true })}
+                                </span>
+                              )}
+                            </span>
                             <span className="today-item-load">
-                              {item.weight} kg · {item.sets}×{item.reps}
+                              {formatWeightLabel(item.weight)} · {item.sets}×{item.reps}
                             </span>
                           </li>
                         ))}

@@ -1,8 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import {
+  DEFAULT_EXERCISES,
+  DEFAULT_SET_METHOD,
+  SET_METHODS,
   getLocalDateString,
   formatDateBR,
   formatShortDateBR,
+  formatWeightLabel,
+  getSetMethodLabel,
   calculateEstimated1RM,
   calculateVolume,
   validateWorkoutInput,
@@ -59,9 +64,17 @@ describe('Validation and sanitization', () => {
       weight: 80.5,
       reps: 8,
       sets: 4,
+      setMethod: DEFAULT_SET_METHOD,
       date: '2026-11-30',
       notes: 'Última série até a falha',
     });
+  });
+
+  it('formats weight labels including zero-load workouts', () => {
+    expect(formatWeightLabel(0)).toBe('Sem carga');
+    expect(formatWeightLabel('0')).toBe('Sem carga');
+    expect(formatWeightLabel(60)).toBe('60 kg');
+    expect(formatWeightLabel(62.5)).toBe('62.5 kg');
   });
 
   it('rejects invalid fields with specific errors', () => {
@@ -81,6 +94,40 @@ describe('Validation and sanitization', () => {
     expect(res.errors.sets).toBeDefined();
     expect(res.errors.date).toBeDefined();
     expect(res.errors.notes).toBeDefined();
+  });
+
+  it('accepts zero weight and rejects blank weight', () => {
+    const zeroNumeric = validateWorkoutInput({
+      exercise: 'Flexão de Braço',
+      weight: 0,
+      reps: 15,
+      sets: 3,
+      date: '2026-11-30',
+    });
+    expect(zeroNumeric.valid).toBe(true);
+    expect(zeroNumeric.data?.weight).toBe(0);
+
+    const zeroString = validateWorkoutInput({
+      exercise: 'Barra Fixa',
+      weight: '0',
+      reps: 10,
+      sets: 4,
+      date: '2026-11-30',
+    });
+    expect(zeroString.valid).toBe(true);
+    expect(zeroString.data?.weight).toBe(0);
+
+    for (const blank of ['', '   ', null, undefined]) {
+      const blankRes = validateWorkoutInput({
+        exercise: 'Barra Fixa',
+        weight: blank,
+        reps: 10,
+        sets: 3,
+        date: '2026-11-30',
+      });
+      expect(blankRes.valid).toBe(false);
+      expect(blankRes.errors.weight).toBeDefined();
+    }
   });
 
   it('migrates legacy records missing sets and notes', () => {
@@ -104,6 +151,49 @@ describe('Validation and sanitization', () => {
 
     expect(sanitizeWorkoutRecord(null)).toBeNull();
     expect(sanitizeWorkoutRecord({ exercise: 'X', weight: 'bad' })).toBeNull();
+  });
+
+  it('validates, formats and sanitizes setMethod options', () => {
+    expect(SET_METHODS.map((m) => m.id)).toEqual(
+      expect.arrayContaining(['rest_pause', 'cluster', 'feeder', 'pyramid', 'drop_set'])
+    );
+
+    expect(getSetMethodLabel('rest_pause')).toBe('Rest-Pause');
+    expect(getSetMethodLabel('cluster', { short: true })).toBe('Cluster');
+    expect(getSetMethodLabel('unknown')).toBe('Tradicional (Normal)');
+
+    const ok = validateWorkoutInput({
+      exercise: 'Supino Reto',
+      weight: 70,
+      reps: 10,
+      sets: 3,
+      setMethod: 'rest_pause',
+      date: '2026-11-30',
+    });
+    expect(ok.valid).toBe(true);
+    expect(ok.data?.setMethod).toBe('rest_pause');
+
+    const bad = validateWorkoutInput({
+      exercise: 'Supino Reto',
+      weight: 70,
+      reps: 10,
+      sets: 3,
+      setMethod: 'metodo_inexistente',
+      date: '2026-11-30',
+    });
+    expect(bad.valid).toBe(false);
+    expect(bad.errors.setMethod).toBeDefined();
+
+    const sanitizedUnknown = sanitizeWorkoutRecord({
+      id: '1',
+      exercise: 'Supino Reto',
+      weight: 70,
+      reps: 10,
+      sets: 3,
+      setMethod: 'legacy_invalid',
+      date: '2026-11-30',
+    });
+    expect(sanitizedUnknown?.setMethod).toBe('normal');
   });
 });
 
@@ -135,6 +225,28 @@ describe('Progress, PRs and KPI metrics', () => {
     const prMap = getExercisePRMap(sampleWorkouts);
     expect(prMap.get('supino reto')?.maxWeight).toBe(70);
     expect(prMap.get('supino reto')?.lastWorkout.id).toBe('3');
+  });
+
+  it('handles zero-weight-only workouts without fake PRs or 0 kg best1RM', () => {
+    const bodyweightWorkouts = [
+      { id: '1', exercise: 'Flexão de Braço', weight: 0, reps: 15, sets: 3, date: '2026-11-10', notes: '', createdAt: 1 },
+      { id: '2', exercise: 'Flexão de Braço', weight: 0, reps: 20, sets: 4, date: '2026-11-12', notes: '', createdAt: 2 },
+    ];
+
+    const metrics = computeDashboardMetrics(bodyweightWorkouts);
+    expect(metrics.totalVolume).toBe(0);
+    expect(metrics.best1RM).toBeNull();
+
+    const progress = computeExerciseProgress(bodyweightWorkouts, 'Flexão de Braço');
+    expect(progress.every((p) => p.isPR === false)).toBe(true);
+  });
+
+  it('provides a deduplicated expanded DEFAULT_EXERCISES catalog including bodyweight moves', () => {
+    const lowerSet = new Set(DEFAULT_EXERCISES.map((ex) => ex.toLowerCase()));
+    expect(lowerSet.size).toBe(DEFAULT_EXERCISES.length);
+    expect(DEFAULT_EXERCISES).toContain('Flexão de Braço');
+    expect(DEFAULT_EXERCISES).toContain('Barra Fixa');
+    expect(DEFAULT_EXERCISES).toContain('Supino Reto');
   });
 });
 

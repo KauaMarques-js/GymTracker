@@ -43,11 +43,12 @@ describe('Routine domain', () => {
       targetWeight: 55,
       targetSets: 4,
       targetReps: 10,
+      setMethod: 'normal',
     });
 
     const bad = validateRoutineExerciseInput({
       exercise: 'X',
-      targetWeight: 0,
+      targetWeight: -5,
       targetSets: 0,
       targetReps: 201,
     });
@@ -56,6 +57,43 @@ describe('Routine domain', () => {
     expect(bad.errors.targetWeight).toBeDefined();
     expect(bad.errors.targetSets).toBeDefined();
     expect(bad.errors.targetReps).toBeDefined();
+
+    const zeroOk = validateRoutineExerciseInput({
+      exercise: 'Barra Fixa',
+      targetWeight: 0,
+      targetSets: 4,
+      targetReps: 8,
+    });
+    expect(zeroOk.valid).toBe(true);
+    expect(zeroOk.data?.targetWeight).toBe(0);
+
+    const zeroStrOk = validateRoutineExerciseInput({
+      exercise: 'Flexão de Braço',
+      targetWeight: '0',
+      targetSets: 3,
+      targetReps: 15,
+    });
+    expect(zeroStrOk.valid).toBe(true);
+    expect(zeroStrOk.data?.targetWeight).toBe(0);
+
+    const blankBad = validateRoutineExerciseInput({
+      exercise: 'Flexão de Braço',
+      targetWeight: '',
+      targetSets: 3,
+      targetReps: 15,
+    });
+    expect(blankBad.valid).toBe(false);
+    expect(blankBad.errors.targetWeight).toBeDefined();
+
+    const methodOk = validateRoutineExerciseInput({
+      exercise: 'Supino Reto',
+      targetWeight: 60,
+      targetSets: 3,
+      targetReps: 8,
+      setMethod: 'rest_pause',
+    });
+    expect(methodOk.valid).toBe(true);
+    expect(methodOk.data?.setMethod).toBe('rest_pause');
   });
 
   it('sanitizes corrupted routine payloads safely', () => {
@@ -90,6 +128,7 @@ describe('Routine domain', () => {
       weight: 72.5,
       sets: 4,
       reps: 9,
+      setMethod: 'normal',
       source: 'history',
       lastDate: '2026-11-27',
     });
@@ -102,9 +141,23 @@ describe('Routine domain', () => {
       weight: 30,
       sets: 3,
       reps: 10,
+      setMethod: 'normal',
       source: 'plan',
       lastDate: null,
     });
+
+    const fromPlannedMethod = resolveExerciseDefaults(
+      {
+        id: 'r3',
+        exercise: 'supino reto',
+        targetWeight: 50,
+        targetSets: 2,
+        targetReps: 5,
+        setMethod: 'feeder',
+      },
+      prMap
+    );
+    expect(fromPlannedMethod.setMethod).toBe('feeder');
   });
 
   it('tracks daily completion status case-insensitively', () => {

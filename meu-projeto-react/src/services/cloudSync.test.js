@@ -32,6 +32,7 @@ describe('cloudSync helpers', () => {
       weight: 80,
       sets: 4,
       reps: 8,
+      setMethod: 'cluster',
       date: '2026-11-30',
       notes: 'Boa série',
       createdAt: 1700000000000,
@@ -45,6 +46,7 @@ describe('cloudSync helpers', () => {
       weight: 80,
       sets: 4,
       reps: 8,
+      set_method: 'cluster',
       workout_date: '2026-11-30',
       notes: 'Boa série',
     });
@@ -56,6 +58,7 @@ describe('cloudSync helpers', () => {
       weight: 80,
       sets: 4,
       reps: 8,
+      setMethod: 'cluster',
       date: '2026-11-30',
       notes: 'Boa série',
     });
