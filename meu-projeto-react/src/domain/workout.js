@@ -69,20 +69,90 @@ export const DEFAULT_EXERCISES = [
 export const DEFAULT_SET_METHOD = 'normal';
 
 export const SET_METHODS = [
-  { id: 'normal', label: 'Tradicional (Normal)', shortLabel: 'Normal' },
-  { id: 'feeder', label: 'Feeder (Preparatória)', shortLabel: 'Feeder' },
-  { id: 'warmup', label: 'Aquecimento', shortLabel: 'Aquecimento' },
-  { id: 'working', label: 'Série de Trabalho', shortLabel: 'Trabalho' },
-  { id: 'top_set', label: 'Top Set', shortLabel: 'Top Set' },
-  { id: 'back_off', label: 'Back-off Set', shortLabel: 'Back-off' },
-  { id: 'rest_pause', label: 'Rest-Pause', shortLabel: 'Rest-Pause' },
-  { id: 'cluster', label: 'Cluster Set', shortLabel: 'Cluster' },
-  { id: 'pyramid', label: 'Pirâmide', shortLabel: 'Pirâmide' },
-  { id: 'drop_set', label: 'Drop-Set', shortLabel: 'Drop-Set' },
-  { id: 'bi_set', label: 'Bi-Set / Super-Set', shortLabel: 'Bi-Set' },
-  { id: 'myo_reps', label: 'Myo-Reps', shortLabel: 'Myo-Reps' },
-  { id: 'fst7', label: 'FST-7', shortLabel: 'FST-7' },
-  { id: 'isometric', label: 'Isometria', shortLabel: 'Isometria' },
+  {
+    id: 'normal',
+    label: 'Tradicional (Normal)',
+    shortLabel: 'Normal',
+    description: 'Séries contínuas com carga e repetições fixas e descanso padrão.',
+  },
+  {
+    id: 'feeder',
+    label: 'Feeder (Preparatória)',
+    shortLabel: 'Feeder',
+    description: 'Série preparatória com carga intermediária e poucas reps para ativação sem fadiga.',
+  },
+  {
+    id: 'warmup',
+    label: 'Aquecimento',
+    shortLabel: 'Aquecimento',
+    description: 'Série leve para lubrificação articular e aquecimento muscular antes das cargas principais.',
+  },
+  {
+    id: 'working',
+    label: 'Série de Trabalho',
+    shortLabel: 'Trabalho',
+    description: 'Série principal de estímulo com intensidade alta e proximidade da falha.',
+  },
+  {
+    id: 'top_set',
+    label: 'Top Set',
+    shortLabel: 'Top Set',
+    description: 'Série mais pesada do exercício, buscando máxima carga com boa execução.',
+  },
+  {
+    id: 'back_off',
+    label: 'Back-off Set',
+    shortLabel: 'Back-off',
+    description: 'Série após o Top Set com redução de carga (10–25%) para acumular volume.',
+  },
+  {
+    id: 'rest_pause',
+    label: 'Rest-Pause',
+    shortLabel: 'Rest-Pause',
+    description: 'Execução até próximo da falha, pausa curta de 10–20s e mais repetições na mesma série.',
+  },
+  {
+    id: 'cluster',
+    label: 'Cluster Set',
+    shortLabel: 'Cluster',
+    description: 'Série dividida em mini-blocos (ex.: 3+3+3 reps) com micro-pausas de 15–30s.',
+  },
+  {
+    id: 'pyramid',
+    label: 'Pirâmide',
+    shortLabel: 'Pirâmide',
+    description: 'Variação progressiva de carga e repetições entre as séries (crescente ou decrescente).',
+  },
+  {
+    id: 'drop_set',
+    label: 'Drop-Set',
+    shortLabel: 'Drop-Set',
+    description: 'Redução imediata da carga após a falha para continuar realizando repetições sem pausa.',
+  },
+  {
+    id: 'bi_set',
+    label: 'Bi-Set / Super-Set',
+    shortLabel: 'Bi-Set',
+    description: 'Dois exercícios executados em sequência sem descanso entre eles.',
+  },
+  {
+    id: 'myo_reps',
+    label: 'Myo-Reps',
+    shortLabel: 'Myo-Reps',
+    description: 'Série de ativação seguida de mini-séries de 3–5 reps com pausas curtas até queda de rendimento.',
+  },
+  {
+    id: 'fst7',
+    label: 'FST-7',
+    shortLabel: 'FST-7',
+    description: '7 séries com descansos curtos (30–45s) para alto estresse metabólico e pump.',
+  },
+  {
+    id: 'isometric',
+    label: 'Isometria',
+    shortLabel: 'Isometria',
+    description: 'Sustentação estática no ponto de maior tensão durante ou ao final da série.',
+  },
 ];
 
 const SET_METHOD_MAP = new Map(SET_METHODS.map((m) => [m.id, m]));
@@ -99,6 +169,10 @@ export function getSetMethodLabel(methodId, { short = false } = {}) {
     return short ? 'Normal' : 'Tradicional (Normal)';
   }
   return short ? method.shortLabel : method.label;
+}
+
+export function getSetMethodDescription(methodId) {
+  return SET_METHOD_MAP.get(methodId)?.description ?? '';
 }
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;

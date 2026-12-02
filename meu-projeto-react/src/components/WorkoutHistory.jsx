@@ -11,7 +11,7 @@ import {
   getExercisePRMap,
 } from '../domain/workout';
 
-function WorkoutHistory({ workouts, onEdit, onDelete }) {
+function WorkoutHistory({ workouts, onEdit, onDelete, readOnly = false }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [exerciseFilter, setExerciseFilter] = useState('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -143,50 +143,52 @@ function WorkoutHistory({ workouts, onEdit, onDelete }) {
                   )}
                 </div>
 
-                <div className="history-item-actions">
-                  {isConfirming ? (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        onClick={() => {
-                          onDelete(workout.id);
-                          setConfirmDeleteId(null);
-                        }}
-                      >
-                        Confirmar
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setConfirmDeleteId(null)}
-                      >
-                        Cancelar
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-icon"
-                        onClick={() => onEdit(workout)}
-                        aria-label={`Editar treino de ${workout.exercise}`}
-                        title="Editar"
-                      >
-                        <Pencil size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-icon"
-                        onClick={() => setConfirmDeleteId(workout.id)}
-                        aria-label={`Excluir treino de ${workout.exercise}`}
-                        title="Excluir"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </>
-                  )}
-                </div>
+                {!readOnly && (
+                  <div className="history-item-actions">
+                    {isConfirming ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() => {
+                            onDelete(workout.id);
+                            setConfirmDeleteId(null);
+                          }}
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Cancelar
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon"
+                          onClick={() => onEdit(workout)}
+                          aria-label={`Editar treino de ${workout.exercise}`}
+                          title="Editar"
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon"
+                          onClick={() => setConfirmDeleteId(workout.id)}
+                          aria-label={`Excluir treino de ${workout.exercise}`}
+                          title="Excluir"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}

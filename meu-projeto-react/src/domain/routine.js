@@ -1,6 +1,7 @@
 import {
   DEFAULT_SET_METHOD,
   SET_METHODS,
+  formatWeightLabel,
   generateId,
   normalizeExerciseName,
   normalizeSetMethod,
@@ -87,18 +88,205 @@ export function createStarterRoutine() {
   return base;
 }
 
+function validateSinglePlannedSet(rawSet) {
+  if (!rawSet || typeof rawSet !== 'object') return null;
+
+  const isBlankWeight =
+    rawSet.weight === '' ||
+    rawSet.weight === null ||
+    rawSet.weight === undefined ||
+    (typeof rawSet.weight === 'string' && rawSet.weight.trim() === '');
+  const parsedWeight = isBlankWeight ? NaN : Number(rawSet.weight);
+  if (!Number.isFinite(parsedWeight) || parsedWeight < 0 || parsedWeight > 1000) {
+    return null;
+  }
+
+  const parsedReps = Number(rawSet.reps);
+  if (!Number.isInteger(parsedReps) || parsedReps < 1 || parsedReps > 200) {
+    return null;
+  }
+
+  const methodCandidate = rawSet.setMethod;
+  if (
+    methodCandidate !== undefined &&
+    methodCandidate !== null &&
+    methodCandidate !== '' &&
+    !SET_METHODS.some((m) => m.id === methodCandidate)
+  ) {
+    return null;
+  }
+
+  const id =
+    rawSet.id !== undefined && rawSet.id !== null && String(rawSet.id).trim() !== ''
+      ? String(rawSet.id)
+      : generateId();
+
+  return {
+    id,
+    weight: Math.round(parsedWeight * 10) / 10,
+    reps: parsedReps,
+    setMethod: normalizeSetMethod(methodCandidate),
+  };
+}
+
+/**
+ * Sanitiza uma lista de séries planejadas individuais.
+ */
+export function sanitizePlannedSets(rawSets) {
+  if (!Array.isArray(rawSets) || rawSets.length === 0) return [];
+  return rawSets.slice(0, 50).map(validateSinglePlannedSet).filter(Boolean);
+}
+
+/**
+ * Retorna a lista de séries planejadas de um exercício (expandindo caso seja uniforme).
+ */
+export function getExercisePlannedSets(exercise) {
+  if (!exercise || typeof exercise !== 'object') return [];
+  if (Array.isArray(exercise.plannedSets) && exercise.plannedSets.length > 0) {
+    const cleaned = sanitizePlannedSets(exercise.plannedSets);
+    if (cleaned.length > 0) return cleaned;
+  }
+
+  const count = Math.max(1, Math.min(50, Math.round(Number(exercise.targetSets) || 1)));
+  const weight = Number.isFinite(Number(exercise.targetWeight))
+    ? Math.round(Number(exercise.targetWeight) * 10) / 10
+    : 0;
+  const reps = Math.max(1, Math.min(200, Math.round(Number(exercise.targetReps) || 10)));
+  const setMethod = normalizeSetMethod(exercise.setMethod);
+
+  return Array.from({ length: count }, (_, idx) => ({
+    id: `${exercise.id || 'set'}-${idx + 1}`,
+    weight,
+    reps,
+    setMethod,
+  }));
+}
+
+/**
+ * Gera resumo legível das séries de um exercício (uniforme ou variado).
+ */
+export function formatExerciseSetsSummary(exercise) {
+  const sets = getExercisePlannedSets(exercise);
+  if (sets.length === 0) return '';
+
+  const first = sets[0];
+  const isUniform = sets.every(
+    (s) =>
+      s.weight === first.weight &&
+      s.reps === first.reps &&
+      s.setMethod === first.setMethod
+  );
+
+  if (isUniform) {
+    return `${formatWeightLabel(first.weight)} · ${sets.length}×${first.reps}`;
+  }
+
+  const repsChain = sets.map((s) => s.reps).join('/');
+  return `${sets.length} séries (${repsChain} reps)`;
+}
+
+/**
+ * Cria presets rápidos de séries (pirâmide crescente/decrescente ou feeder + top + back-off).
+ */
+export function createSetPreset(presetType, baseWeight = 60) {
+  const safeBase = Number.isFinite(Number(baseWeight))
+    ? Math.max(0, Math.min(1000, Number(baseWeight)))
+    : 60;
+  const roundHalf = (val) => Math.round(val * 2) / 2;
+
+  if (presetType === 'pyramid_asc') {
+    return [
+      { id: generateId(), weight: roundHalf(safeBase * 0.8), reps: 8, setMethod: 'pyramid' },
+      { id: generateId(), weight: roundHalf(safeBase * 0.9), reps: 10, setMethod: 'pyramid' },
+      { id: generateId(), weight: roundHalf(safeBase), reps: 12, setMethod: 'pyramid' },
+    ];
+  }
+
+  if (presetType === 'pyramid_desc') {
+    return [
+      { id: generateId(), weight: roundHalf(safeBase * 0.75), reps: 12, setMethod: 'pyramid' },
+      { id: generateId(), weight: roundHalf(safeBase * 0.9), reps: 10, setMethod: 'pyramid' },
+      { id: generateId(), weight: roundHalf(safeBase), reps: 8, setMethod: 'pyramid' },
+    ];
+  }
+
+  // 'feeder_top_backoff'
+  return [
+    { id: generateId(), weight: roundHalf(safeBase * 0.6), reps: 5, setMethod: 'feeder' },
+    { id: generateId(), weight: roundHalf(safeBase * 0.8), reps: 3, setMethod: 'feeder' },
+    { id: generateId(), weight: roundHalf(safeBase), reps: 8, setMethod: 'top_set' },
+    { id: generateId(), weight: roundHalf(safeBase * 0.8), reps: 12, setMethod: 'back_off' },
+  ];
+}
+
+export const REST_TIME_OPTIONS = [30, 45, 60, 90, 120, 150, 180, 240];
+
 export function validateRoutineExerciseInput({
   exercise,
   targetWeight,
   targetSets = 3,
   targetReps = 10,
   setMethod = DEFAULT_SET_METHOD,
+  plannedSets = undefined,
+  restSeconds = undefined,
 }) {
   const errors = {};
 
   const normalizedExercise = normalizeExerciseName(exercise);
   if (normalizedExercise.length < 2 || normalizedExercise.length > 60) {
     errors.exercise = 'Informe um exercício entre 2 e 60 caracteres.';
+  }
+
+  let normalizedRestSeconds;
+  if (restSeconds !== undefined && restSeconds !== null && restSeconds !== '') {
+    const parsedRest = Number(restSeconds);
+    if (!Number.isInteger(parsedRest) || parsedRest < 10 || parsedRest > 600) {
+      errors.restSeconds = 'O descanso deve ser um inteiro entre 10 e 600 segundos.';
+    } else {
+      normalizedRestSeconds = parsedRest;
+    }
+  }
+
+  if (Array.isArray(plannedSets)) {
+    if (plannedSets.length < 1 || plannedSets.length > 50) {
+      errors.plannedSets = 'Informe entre 1 e 50 séries planejadas.';
+    } else {
+      const cleanedSets = plannedSets.map(validateSinglePlannedSet);
+      if (cleanedSets.some((s) => s === null)) {
+        errors.plannedSets =
+          'Cada série precisa de carga (0–1000 kg), repetições inteiras (1–200) e método válido.';
+      } else {
+        const valid = Object.keys(errors).length === 0;
+        const maxWeight = Math.max(...cleanedSets.map((s) => s.weight));
+        const primaryNonNormal =
+          cleanedSets.find((s) => s.setMethod !== DEFAULT_SET_METHOD)?.setMethod ??
+          DEFAULT_SET_METHOD;
+
+        return {
+          valid,
+          errors,
+          data: valid
+            ? {
+                exercise: normalizedExercise,
+                targetWeight: maxWeight,
+                targetSets: cleanedSets.length,
+                targetReps: cleanedSets[0].reps,
+                setMethod: primaryNonNormal,
+                plannedSets: cleanedSets,
+                ...(normalizedRestSeconds !== undefined
+                  ? { restSeconds: normalizedRestSeconds }
+                  : {}),
+              }
+            : null,
+        };
+      }
+    }
+
+    return {
+      valid: false,
+      errors,
+      data: null,
+    };
   }
 
   const isBlankWeight =
@@ -143,6 +331,9 @@ export function validateRoutineExerciseInput({
           targetSets: parsedSets,
           targetReps: parsedReps,
           setMethod: normalizedSetMethod,
+          ...(normalizedRestSeconds !== undefined
+            ? { restSeconds: normalizedRestSeconds }
+            : {}),
         }
       : null,
   };
@@ -151,12 +342,25 @@ export function validateRoutineExerciseInput({
 function sanitizeRoutineExercise(raw) {
   if (!raw || typeof raw !== 'object') return null;
 
+  const rawPlannedSets =
+    Array.isArray(raw.plannedSets) && raw.plannedSets.length > 0
+      ? raw.plannedSets
+      : undefined;
+
+  const parsedRest = Number(raw.restSeconds);
+  const safeRest =
+    Number.isInteger(parsedRest) && parsedRest >= 10 && parsedRest <= 600
+      ? parsedRest
+      : undefined;
+
   const validation = validateRoutineExerciseInput({
     exercise: raw.exercise,
     targetWeight: raw.targetWeight ?? raw.weight,
     targetSets: raw.targetSets ?? raw.sets ?? 3,
     targetReps: raw.targetReps ?? raw.reps ?? 10,
     setMethod: normalizeSetMethod(raw.setMethod),
+    plannedSets: rawPlannedSets,
+    restSeconds: safeRest,
   });
 
   if (!validation.valid) return null;
@@ -232,13 +436,17 @@ export function resolveExerciseDefaults(routineExercise, prMap) {
  */
 export function getDayCompletionStatus(dayExercises, todayWorkouts) {
   const completedByExercise = new Map();
+  const completedSetsByExercise = new Map();
 
   if (Array.isArray(todayWorkouts)) {
     for (const workout of todayWorkouts) {
       const key = normalizeExerciseName(workout.exercise).toLowerCase();
-      if (key && !completedByExercise.has(key)) {
+      if (!key) continue;
+      if (!completedByExercise.has(key)) {
         completedByExercise.set(key, workout);
       }
+      const prevSets = completedSetsByExercise.get(key) ?? 0;
+      completedSetsByExercise.set(key, prevSets + (Number(workout.sets) || 1));
     }
   }
 
@@ -256,5 +464,6 @@ export function getDayCompletionStatus(dayExercises, todayWorkouts) {
     completedCount,
     totalCount: list.length,
     completedByExercise,
+    completedSetsByExercise,
   };
 }

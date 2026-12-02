@@ -1,10 +1,13 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { useAuth } from './hooks/useAuth';
+import { useProfile } from './hooks/useProfile';
+import { useCoaching } from './hooks/useCoaching';
 import { useWorkouts } from './hooks/useWorkouts';
 import { useRoutine } from './hooks/useRoutine';
 import { usePwa } from './hooks/usePwa';
 import { exportWorkoutsJSON, MAX_IMPORT_BYTES } from './services/workoutStorage';
+import { exportRoutineToPdf } from './services/pdfExport';
 import {
   DEFAULT_SET_METHOD,
   formatWeightLabel,
@@ -12,6 +15,7 @@ import {
   getSetMethodLabel,
   getWorkoutsByDate,
 } from './domain/workout';
+import { USER_ROLES } from './domain/coaching';
 import AuthScreen from './components/AuthScreen';
 import Header from './components/Header';
 import KpiGrid from './components/KpiGrid';
@@ -20,6 +24,10 @@ import ProgressChart from './components/ProgressChart';
 import WorkoutForm from './components/WorkoutForm';
 import RestTimer from './components/RestTimer';
 import WorkoutHistory from './components/WorkoutHistory';
+import TrainerDashboard from './components/TrainerDashboard';
+import StudentCoachingPanel, {
+  PendingAssignmentBanner,
+} from './components/StudentCoachingPanel';
 import MobileNav from './components/MobileNav';
 import Toast from './components/Toast';
 
@@ -35,6 +43,14 @@ function App() {
   } = useAuth();
 
   const activeUserId = user?.id ?? null;
+
+  const {
+    profile,
+    updateProfile,
+    regenerateInviteCode,
+  } = useProfile(user);
+
+  const coaching = useCoaching(user, profile);
 
   const {
     workouts,
@@ -64,7 +80,26 @@ function App() {
 
   const [editingWorkout, setEditingWorkout] = useState(null);
   const [activeTab, setActiveTab] = useState('routine');
+  const [appView, setAppView] = useState('workout'); // 'workout' | 'trainer' | 'coaching'
   const [toast, setToast] = useState(null);
+  const [restTrigger, setRestTrigger] = useState({ id: 0, seconds: null });
+  const initializedViewKeyRef = useRef(null);
+
+  useEffect(() => {
+    if (!activeUserId) {
+      initializedViewKeyRef.current = null;
+      setAppView('workout');
+      return;
+    }
+
+    if (!profile?.role) return;
+
+    const key = `${activeUserId}:${profile.role}`;
+    if (initializedViewKeyRef.current !== key) {
+      initializedViewKeyRef.current = key;
+      setAppView(profile.role === USER_ROLES.TRAINER ? 'trainer' : 'workout');
+    }
+  }, [activeUserId, profile?.role]);
 
   const todayIso = getLocalDateString();
   const todayWorkouts = useMemo(
@@ -75,6 +110,31 @@ function App() {
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
   }, []);
+
+  const handleStartRestTimer = useCallback(
+    (seconds) => {
+      setRestTrigger((prev) => ({ id: prev.id + 1, seconds }));
+      showToast(`Descanso de ${seconds}s iniciado!`);
+    },
+    [showToast]
+  );
+
+  const handleApplyAssignedRoutine = useCallback(
+    async (assignment) => {
+      if (!assignment) return;
+      replaceRoutine(assignment.routine);
+      await coaching.markAssignmentApplied(assignment.id);
+      setAppView('workout');
+      setActiveTab('routine');
+      showToast(`Ficha "${assignment.title}" aplicada na sua rotina!`);
+    },
+    [replaceRoutine, coaching, showToast]
+  );
+
+  const pendingCoachingCount =
+    profile?.role === USER_ROLES.TRAINER
+      ? coaching.pendingStudentRequests.length
+      : coaching.pendingAssignments.length;
 
   const handleInstall = useCallback(async () => {
     const accepted = await promptInstall();
@@ -214,6 +274,10 @@ function App() {
           user={user}
           isCloudConfigured={isConfigured}
           syncStatus={syncStatus}
+          profile={profile}
+          appView={appView}
+          onChangeAppView={setAppView}
+          pendingCoachingCount={pendingCoachingCount}
           onSignOut={async () => {
             setEditingWorkout(null);
             await signOut();
@@ -233,8 +297,55 @@ function App() {
               Sincronizando seus treinos...
             </p>
           </section>
+        ) : appView === 'trainer' && profile?.role === USER_ROLES.TRAINER ? (
+          <TrainerDashboard
+            profile={profile}
+            activeStudents={coaching.activeStudents}
+            pendingRequests={coaching.pendingStudentRequests}
+            trainerAssignments={coaching.trainerAssignments}
+            templates={coaching.templates}
+            loading={coaching.loading}
+            onRegenerateCode={regenerateInviteCode}
+            onApproveStudent={coaching.approveStudent}
+            onRevokeStudent={coaching.revokeLink}
+            onLoadStudentDetail={coaching.loadStudentDetail}
+            onSendAssignment={coaching.sendAssignment}
+            onUpdateAssignment={coaching.updateAssignment}
+            onCancelAssignment={coaching.cancelAssignment}
+            onSaveTemplate={coaching.saveTemplate}
+            onDeleteTemplate={coaching.deleteTemplate}
+            onRefresh={coaching.refreshCoaching}
+            onNotify={showToast}
+          />
+        ) : appView === 'coaching' && user ? (
+          <StudentCoachingPanel
+            profile={profile}
+            trainerLinks={coaching.trainerLinks}
+            assignments={coaching.assignments}
+            loading={coaching.loading}
+            onRequestLink={coaching.requestLink}
+            onRevokeLink={coaching.revokeLink}
+            onApplyAssignment={handleApplyAssignedRoutine}
+            onArchiveAssignment={coaching.archiveAssignment}
+            onSwitchToTrainer={async () => {
+              const res = await updateProfile({ role: USER_ROLES.TRAINER });
+              if (res.ok) {
+                setAppView('trainer');
+                showToast('Modo Personal Trainer ativado!');
+              }
+            }}
+            onNotify={showToast}
+          />
         ) : (
           <>
+            {profile?.role === USER_ROLES.STUDENT && (
+              <PendingAssignmentBanner
+                pendingAssignments={coaching.pendingAssignments}
+                onOpenCoaching={() => setAppView('coaching')}
+                onApply={handleApplyAssignedRoutine}
+              />
+            )}
+
             <div className={`mobile-section ${activeTab === 'progress' ? 'is-active' : ''}`}>
               <KpiGrid workouts={workouts} />
             </div>
@@ -246,7 +357,10 @@ function App() {
                     activeTab === 'routine' ? 'is-active' : ''
                   }`}
                 >
-                  <RestTimer />
+                  <RestTimer
+                    autoStartTrigger={restTrigger.id}
+                    autoStartSeconds={restTrigger.seconds}
+                  />
                 </div>
 
                 <div className={`mobile-section ${activeTab === 'routine' ? 'is-active' : ''}`}>
@@ -264,6 +378,15 @@ function App() {
                       loadStarterTemplate();
                       showToast('Modelo ABC (Seg–Sex) carregado!');
                     }}
+                    onExportPdf={() => {
+                      const res = exportRoutineToPdf({
+                        title: 'Minha Rotina de Treino',
+                        studentName: profile?.displayName || user?.email || '',
+                        routine,
+                      });
+                      if (!res.ok) showToast(res.error, 'error');
+                    }}
+                    onStartRestTimer={handleStartRestTimer}
                   />
                 </div>
 
@@ -283,7 +406,10 @@ function App() {
                 </div>
 
                 <div className={`desktop-only-block mobile-section ${activeTab === 'train' ? 'is-active' : ''}`}>
-                  <RestTimer />
+                  <RestTimer
+                    autoStartTrigger={restTrigger.id}
+                    autoStartSeconds={restTrigger.seconds}
+                  />
                 </div>
 
                 {todayWorkouts.length > 0 && (
@@ -332,7 +458,9 @@ function App() {
         )}
       </div>
 
-      <MobileNav activeTab={activeTab} onChangeTab={setActiveTab} />
+      {appView === 'workout' && (
+        <MobileNav activeTab={activeTab} onChangeTab={setActiveTab} />
+      )}
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </>
   );

@@ -72,25 +72,37 @@ export function useAuth() {
     return { ok: true, user: data.user };
   }, []);
 
-  const signUp = useCallback(async (email, password) => {
-    if (!supabase) return { ok: false, error: 'Supabase não configurado.' };
+  const signUp = useCallback(
+    async (email, password, { role = 'student', displayName = '' } = {}) => {
+      if (!supabase) return { ok: false, error: 'Supabase não configurado.' };
 
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-    });
+      const cleanName = String(displayName ?? '').trim().slice(0, 80);
+      const safeRole = role === 'trainer' ? 'trainer' : 'student';
 
-    if (error) {
-      return { ok: false, error: translateAuthError(error) };
-    }
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: {
+            role: safeRole,
+            display_name: cleanName,
+          },
+        },
+      });
 
-    const needsConfirmation = !data.session;
-    return {
-      ok: true,
-      user: data.user,
-      needsConfirmation,
-    };
-  }, []);
+      if (error) {
+        return { ok: false, error: translateAuthError(error) };
+      }
+
+      const needsConfirmation = !data.session;
+      return {
+        ok: true,
+        user: data.user,
+        needsConfirmation,
+      };
+    },
+    []
+  );
 
   const resetPassword = useCallback(async (email) => {
     if (!supabase) return { ok: false, error: 'Supabase não configurado.' };

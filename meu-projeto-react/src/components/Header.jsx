@@ -8,6 +8,8 @@ import {
   Cloud,
   RefreshCw,
   LogOut,
+  Users,
+  UserCheck,
 } from 'lucide-react';
 
 function Header({
@@ -21,6 +23,10 @@ function Header({
   isCloudConfigured,
   syncStatus,
   onSignOut,
+  profile = null,
+  appView = 'workout',
+  onChangeAppView = null,
+  pendingCoachingCount = 0,
 }) {
   const fileInputRef = useRef(null);
 
@@ -72,6 +78,52 @@ function Header({
       </div>
 
       <div className="header-actions">
+        {user && profile && onChangeAppView && (
+          profile.role === 'trainer' ? (
+            <button
+              type="button"
+              className={`btn btn-sm ${appView === 'trainer' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => onChangeAppView(appView === 'trainer' ? 'workout' : 'trainer')}
+            >
+              {appView === 'trainer' ? (
+                <>
+                  <Dumbbell size={16} aria-hidden="true" />
+                  <span>Meu Treino</span>
+                </>
+              ) : (
+                <>
+                  <Users size={16} aria-hidden="true" />
+                  <span>Painel Personal</span>
+                  {pendingCoachingCount > 0 && (
+                    <span className="nav-badge-count">{pendingCoachingCount}</span>
+                  )}
+                </>
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`btn btn-sm ${appView === 'coaching' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => onChangeAppView(appView === 'coaching' ? 'workout' : 'coaching')}
+            >
+              {appView === 'coaching' ? (
+                <>
+                  <Dumbbell size={16} aria-hidden="true" />
+                  <span>Meu Treino</span>
+                </>
+              ) : (
+                <>
+                  <UserCheck size={16} aria-hidden="true" />
+                  <span>Meu Personal</span>
+                  {pendingCoachingCount > 0 && (
+                    <span className="nav-badge-count">{pendingCoachingCount}</span>
+                  )}
+                </>
+              )}
+            </button>
+          )
+        )}
+
         {canInstall && (
           <button
             type="button"

@@ -3,6 +3,9 @@ import {
   WEEKDAYS,
   createEmptyRoutine,
   createStarterRoutine,
+  createSetPreset,
+  formatExerciseSetsSummary,
+  getExercisePlannedSets,
   validateRoutineExerciseInput,
   sanitizeRoutine,
   resolveExerciseDefaults,
@@ -173,5 +176,74 @@ describe('Routine domain', () => {
     expect(status.completedCount).toBe(1);
     expect(status.totalCount).toBe(2);
     expect(status.completedByExercise.get('supino reto')?.id).toBe('w1');
+  });
+
+  it('validates, sanitizes and summarizes per-set plannedSets and presets', () => {
+    const pyramid = createSetPreset('pyramid_asc', 100);
+    expect(pyramid.map((s) => s.reps)).toEqual([8, 10, 12]);
+    expect(pyramid.every((s) => s.setMethod === 'pyramid')).toBe(true);
+
+    const feederTop = createSetPreset('feeder_top_backoff', 100);
+    expect(feederTop.map((s) => s.setMethod)).toEqual([
+      'feeder',
+      'feeder',
+      'top_set',
+      'back_off',
+    ]);
+
+    const res = validateRoutineExerciseInput({
+      exercise: 'Supino Reto',
+      plannedSets: [
+        { weight: 40, reps: 5, setMethod: 'feeder' },
+        { weight: 80, reps: 8, setMethod: 'top_set' },
+        { weight: 0, reps: 15, setMethod: 'rest_pause' },
+      ],
+    });
+    expect(res.valid).toBe(true);
+    expect(res.data?.targetWeight).toBe(80);
+    expect(res.data?.targetSets).toBe(3);
+    expect(res.data?.setMethod).toBe('feeder');
+    expect(res.data?.plannedSets).toHaveLength(3);
+
+    const sanitized = sanitizeRoutine({
+      1: {
+        title: 'Peito',
+        exercises: [{ id: 'e1', exercise: 'Supino Reto', plannedSets: res.data.plannedSets }],
+      },
+    });
+    expect(sanitized[1].exercises[0].plannedSets).toHaveLength(3);
+    expect(formatExerciseSetsSummary(sanitized[1].exercises[0])).toBe('3 séries (5/8/15 reps)');
+    expect(getExercisePlannedSets(sanitized[1].exercises[0])).toHaveLength(3);
+  });
+
+  it('validates restSeconds and counts completed sets per exercise', () => {
+    const okRest = validateRoutineExerciseInput({
+      exercise: 'Agachamento Livre',
+      targetWeight: 100,
+      targetSets: 4,
+      targetReps: 8,
+      restSeconds: 120,
+    });
+    expect(okRest.valid).toBe(true);
+    expect(okRest.data?.restSeconds).toBe(120);
+
+    const badRest = validateRoutineExerciseInput({
+      exercise: 'Agachamento Livre',
+      targetWeight: 100,
+      targetSets: 4,
+      targetReps: 8,
+      restSeconds: 5,
+    });
+    expect(badRest.valid).toBe(false);
+    expect(badRest.errors.restSeconds).toBeDefined();
+
+    const status = getDayCompletionStatus(
+      [{ id: '1', exercise: 'Supino Reto' }],
+      [
+        { id: 'w1', exercise: 'Supino Reto', sets: 1, reps: 8, weight: 40 },
+        { id: 'w2', exercise: 'supino reto', sets: 2, reps: 10, weight: 60 },
+      ]
+    );
+    expect(status.completedSetsByExercise.get('supino reto')).toBe(3);
   });
 });

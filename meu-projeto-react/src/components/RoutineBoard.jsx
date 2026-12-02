@@ -11,6 +11,9 @@ import {
   TrendingUp,
   Sparkles,
   Copy,
+  FileText,
+  SlidersHorizontal,
+  Timer,
 } from 'lucide-react';
 import {
   DEFAULT_EXERCISES,
@@ -18,6 +21,7 @@ import {
   SET_METHODS,
   formatShortDateBR,
   formatWeightLabel,
+  generateId,
   getExercisePRMap,
   getLocalDateString,
   getSetMethodLabel,
@@ -26,10 +30,14 @@ import {
 } from '../domain/workout';
 import {
   WEEKDAYS,
+  REST_TIME_OPTIONS,
+  formatExerciseSetsSummary,
   getTodayWeekday,
   resolveExerciseDefaults,
   getDayCompletionStatus,
+  getExercisePlannedSets,
 } from '../domain/routine';
+import SetPlanEditor from './SetPlanEditor';
 
 const CUSTOM_OPTION = '__custom__';
 
@@ -44,12 +52,20 @@ function RoutineExerciseCard({
   item,
   defaults,
   completedWorkout,
+  loggedSetsToday = 0,
   onComplete,
+  onStartRestTimer = null,
 }) {
+  const hasCustomSets =
+    Array.isArray(item.plannedSets) && item.plannedSets.length > 0;
+
   const [weight, setWeight] = useState(String(defaults.weight));
   const [sets, setSets] = useState(String(defaults.sets));
   const [reps, setReps] = useState(String(defaults.reps));
   const [setMethod, setSetMethod] = useState(defaults.setMethod ?? DEFAULT_SET_METHOD);
+  const [execSets, setExecSets] = useState(() =>
+    hasCustomSets ? item.plannedSets.map((s) => ({ ...s, done: false })) : []
+  );
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -57,8 +73,20 @@ function RoutineExerciseCard({
     setSets(String(defaults.sets));
     setReps(String(defaults.reps));
     setSetMethod(defaults.setMethod ?? DEFAULT_SET_METHOD);
+    setExecSets(
+      Array.isArray(item.plannedSets) && item.plannedSets.length > 0
+        ? item.plannedSets.map((s) => ({ ...s, done: false }))
+        : []
+    );
     setError('');
-  }, [item.id, defaults.weight, defaults.sets, defaults.reps, defaults.setMethod]);
+  }, [
+    item.id,
+    item.plannedSets,
+    defaults.weight,
+    defaults.sets,
+    defaults.reps,
+    defaults.setMethod,
+  ]);
 
   const handleSave = () => {
     const res = onComplete({
@@ -79,6 +107,207 @@ function RoutineExerciseCard({
     setError('');
   };
 
+  const handleSaveSingleSet = (idx) => {
+    const target = execSets[idx];
+    if (!target) return;
+
+    const res = onComplete({
+      exercise: item.exercise,
+      weight: target.weight,
+      sets: 1,
+      reps: target.reps,
+      setMethod: target.setMethod,
+      date: getLocalDateString(),
+      notes: `S${idx + 1}`,
+    });
+
+    if (!res.ok) {
+      const firstErr = Object.values(res.errors ?? {})[0];
+      setError(firstErr || 'Valores inválidos.');
+      return;
+    }
+
+    setError('');
+    setExecSets((prev) =>
+      prev.map((s, sIdx) => (sIdx === idx ? { ...s, done: true } : s))
+    );
+  };
+
+  const handleSaveAllPlannedSets = () => {
+    const pending = execSets.filter((s) => !s.done);
+    const listToSave = pending.length > 0 ? pending : execSets;
+
+    for (let i = 0; i < listToSave.length; i += 1) {
+      const s = listToSave[i];
+      const res = onComplete({
+        exercise: item.exercise,
+        weight: s.weight,
+        sets: 1,
+        reps: s.reps,
+        setMethod: s.setMethod,
+        date: getLocalDateString(),
+        notes: `S${i + 1}`,
+      });
+      if (!res.ok) {
+        const firstErr = Object.values(res.errors ?? {})[0];
+        setError(firstErr || 'Valores inválidos.');
+        return;
+      }
+    }
+
+    setError('');
+    setExecSets((prev) => prev.map((s) => ({ ...s, done: true })));
+  };
+
+  if (hasCustomSets) {
+    const totalPlanned = item.plannedSets.length;
+    const allLogged = loggedSetsToday >= totalPlanned;
+
+    return (
+      <article className={`routine-card ${allLogged ? 'is-done' : ''}`}>
+        <div className="routine-card-top">
+          <div>
+            <div className="routine-card-title-row">
+              <h3 className="routine-card-title">{item.exercise}</h3>
+              {item.setMethod && item.setMethod !== DEFAULT_SET_METHOD && (
+                <span className="method-badge">
+                  {getSetMethodLabel(item.setMethod, { short: true })}
+                </span>
+              )}
+              {item.restSeconds && onStartRestTimer && (
+                <button
+                  type="button"
+                  className="zero-weight-toggle"
+                  onClick={() => onStartRestTimer(item.restSeconds)}
+                  title={`Iniciar descanso de ${item.restSeconds}s`}
+                >
+                  <Timer size={11} style={{ marginRight: '0.2rem', verticalAlign: '-1px' }} />
+                  {item.restSeconds}s
+                </button>
+              )}
+            </div>
+            <p className="routine-card-ref tabular-nums">
+              Plano por série: {formatExerciseSetsSummary(item)}
+              {item.restSeconds ? ` · Descanso ${item.restSeconds}s` : ''}
+            </p>
+          </div>
+
+          {loggedSetsToday > 0 && (
+            <span
+              className={allLogged ? 'pr-badge' : 'status-pill-inline is-pending'}
+              title="Séries registradas hoje"
+            >
+              {allLogged && <Check size={12} aria-hidden="true" />}
+              {loggedSetsToday}/{totalPlanned} séries hoje
+            </span>
+          )}
+        </div>
+
+        <div className="routine-card-controls">
+          <div className="routine-set-exec-header" aria-hidden="true">
+            <span>Série</span>
+            <span>Carga (kg)</span>
+            <span>Reps</span>
+            <span>Metodologia</span>
+            <span />
+          </div>
+          <div className="routine-set-exec-list">
+            {execSets.map((s, idx) => (
+              <div
+                key={s.id}
+                className={`routine-set-exec-row ${s.done ? 'is-done' : ''}`}
+              >
+                <span className="set-plan-index tabular-nums">S{idx + 1}</span>
+                <div className="set-plan-cell">
+                  <span className="set-plan-mobile-label">Carga (kg)</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.5"
+                    min="0"
+                    max="1000"
+                    className="input-control"
+                    aria-label={`Carga da série ${idx + 1} de ${item.exercise}`}
+                    value={s.weight}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setExecSets((prev) =>
+                        prev.map((row, rIdx) => (rIdx === idx ? { ...row, weight: val } : row))
+                      );
+                      setError('');
+                    }}
+                  />
+                </div>
+                <div className="set-plan-cell">
+                  <span className="set-plan-mobile-label">Reps</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    max="200"
+                    className="input-control"
+                    aria-label={`Repetições da série ${idx + 1} de ${item.exercise}`}
+                    value={s.reps}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setExecSets((prev) =>
+                        prev.map((row, rIdx) => (rIdx === idx ? { ...row, reps: val } : row))
+                      );
+                      setError('');
+                    }}
+                  />
+                </div>
+                <div className="set-plan-cell set-plan-cell-method">
+                  <span className="set-plan-mobile-label">Metodologia</span>
+                  <select
+                    className="input-control"
+                    aria-label={`Metodologia da série ${idx + 1} de ${item.exercise}`}
+                    value={s.setMethod}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setExecSets((prev) =>
+                        prev.map((row, rIdx) => (rIdx === idx ? { ...row, setMethod: val } : row))
+                      );
+                      setError('');
+                    }}
+                  >
+                    {SET_METHODS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  className={`btn btn-sm routine-set-save-btn ${s.done ? 'btn-secondary' : 'btn-primary'}`}
+                  onClick={() => handleSaveSingleSet(idx)}
+                >
+                  <Check size={13} aria-hidden="true" />
+                  {s.done ? 'OK' : 'Salvar'}
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {error && <span className="field-error">{error}</span>}
+
+          <div className="routine-card-actions">
+            <button
+              type="button"
+              className={`btn btn-sm ${completedWorkout ? 'btn-secondary' : 'btn-primary'}`}
+              style={{ flex: 1 }}
+              onClick={handleSaveAllPlannedSets}
+            >
+              <Check size={15} aria-hidden="true" />
+              {completedWorkout ? 'Registrar Todas Novamente' : 'Concluir Todas as Séries'}
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <article className={`routine-card ${completedWorkout ? 'is-done' : ''}`}>
       <div className="routine-card-top">
@@ -90,11 +319,23 @@ function RoutineExerciseCard({
                 {getSetMethodLabel(setMethod, { short: true })}
               </span>
             )}
+            {item.restSeconds && onStartRestTimer && (
+              <button
+                type="button"
+                className="zero-weight-toggle"
+                onClick={() => onStartRestTimer(item.restSeconds)}
+                title={`Iniciar descanso de ${item.restSeconds}s`}
+              >
+                <Timer size={11} style={{ marginRight: '0.2rem', verticalAlign: '-1px' }} />
+                {item.restSeconds}s
+              </button>
+            )}
           </div>
           <p className="routine-card-ref tabular-nums">
             {defaults.source === 'history'
               ? `Último (${formatShortDateBR(defaults.lastDate)}): ${formatWeightLabel(defaults.weight)} · ${defaults.sets}×${defaults.reps}`
               : `Meta inicial: ${formatWeightLabel(defaults.weight)} · ${defaults.sets}×${defaults.reps}`}
+            {item.restSeconds ? ` · Descanso ${item.restSeconds}s` : ''}
           </p>
         </div>
 
@@ -288,17 +529,15 @@ function RoutineBoard({
   onMoveExercise,
   onCopyDay,
   onLoadStarter,
+  onExportPdf = null,
+  onStartRestTimer = null,
 }) {
   const todayWeekday = useMemo(() => getTodayWeekday(), []);
   const [selectedDay, setSelectedDay] = useState(todayWeekday);
   const [isEditing, setIsEditing] = useState(false);
   const [editingExerciseId, setEditingExerciseId] = useState(null);
-  const [editDraft, setEditDraft] = useState({
-    weight: '',
-    sets: '',
-    reps: '',
-    setMethod: DEFAULT_SET_METHOD,
-  });
+  const [editPlannedSets, setEditPlannedSets] = useState([]);
+  const [editRestSeconds, setEditRestSeconds] = useState('');
   const [editError, setEditError] = useState('');
 
   // Estado do formulário de adicionar exercício na rotina
@@ -308,6 +547,9 @@ function RoutineBoard({
   const [targetSets, setTargetSets] = useState('3');
   const [targetReps, setTargetReps] = useState('10');
   const [targetMethod, setTargetMethod] = useState(DEFAULT_SET_METHOD);
+  const [targetRest, setTargetRest] = useState('');
+  const [usePerSetAdd, setUsePerSetAdd] = useState(false);
+  const [plannedSetsDraft, setPlannedSetsDraft] = useState([]);
   const [addError, setAddError] = useState('');
   const [copyTargetDay, setCopyTargetDay] = useState('');
 
@@ -343,18 +585,48 @@ function RoutineBoard({
     [currentDayData.exercises, todayWorkouts]
   );
 
+  const togglePerSetAdd = () => {
+    if (!usePerSetAdd) {
+      const count = Math.max(1, Math.min(12, Number(targetSets) || 3));
+      const w = Number.isFinite(Number(targetWeight)) ? Number(targetWeight) : 40;
+      const r = Math.max(1, Number(targetReps) || 10);
+      setPlannedSetsDraft(
+        Array.from({ length: count }, () => ({
+          id: generateId(),
+          weight: w,
+          reps: r,
+          setMethod: targetMethod,
+        }))
+      );
+      setUsePerSetAdd(true);
+    } else {
+      setUsePerSetAdd(false);
+    }
+    setAddError('');
+  };
+
   const handleAddToDay = (e) => {
     e.preventDefault();
     const exerciseName =
       selectedOption === CUSTOM_OPTION ? customExercise.trim() : selectedOption;
 
-    const res = onAddExercise(selectedDay, {
-      exercise: exerciseName,
-      targetWeight,
-      targetSets,
-      targetReps,
-      setMethod: targetMethod,
-    });
+    const res = onAddExercise(
+      selectedDay,
+      usePerSetAdd
+        ? {
+            exercise: exerciseName,
+            plannedSets: plannedSetsDraft,
+            restSeconds: targetRest || undefined,
+          }
+        : {
+            exercise: exerciseName,
+            targetWeight,
+            targetSets,
+            targetReps,
+            setMethod: targetMethod,
+            restSeconds: targetRest || undefined,
+          }
+    );
 
     if (!res.ok) {
       const firstErr = Object.values(res.errors ?? {})[0];
@@ -365,6 +637,9 @@ function RoutineBoard({
     setSelectedOption('');
     setCustomExercise('');
     setTargetMethod(DEFAULT_SET_METHOD);
+    setTargetRest('');
+    setUsePerSetAdd(false);
+    setPlannedSetsDraft([]);
     setAddError('');
   };
 
@@ -388,23 +663,36 @@ function RoutineBoard({
           </p>
         </div>
 
-        <button
-          type="button"
-          className={`btn btn-sm ${isEditing ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setIsEditing((prev) => !prev)}
-        >
-          {isEditing ? (
-            <>
-              <Check size={15} aria-hidden="true" />
-              Pronto
-            </>
-          ) : (
-            <>
-              <Pencil size={15} aria-hidden="true" />
-              Editar Rotina
-            </>
+        <div className="quick-repeat-actions">
+          {hasAnyExerciseInWeek && onExportPdf && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onExportPdf}
+              title="Exportar ficha da semana em PDF"
+            >
+              <FileText size={15} aria-hidden="true" />
+              PDF
+            </button>
           )}
-        </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${isEditing ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setIsEditing((prev) => !prev)}
+          >
+            {isEditing ? (
+              <>
+                <Check size={15} aria-hidden="true" />
+                Pronto
+              </>
+            ) : (
+              <>
+                <Pencil size={15} aria-hidden="true" />
+                Editar Rotina
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Seletor dos dias da semana */}
@@ -466,8 +754,21 @@ function RoutineBoard({
                           )}
                         </div>
                         <span className="tabular-nums">
-                          Meta: {formatWeightLabel(ex.targetWeight)} · {ex.targetSets}×{ex.targetReps}
+                          Meta: {formatExerciseSetsSummary(ex)}
+                          {ex.restSeconds ? ` · Descanso ${ex.restSeconds}s` : ''}
                         </span>
+                        {Array.isArray(ex.plannedSets) && ex.plannedSets.length > 0 && (
+                          <div className="set-plan-chips">
+                            {ex.plannedSets.map((s, sIdx) => (
+                              <span key={s.id} className="set-plan-chip tabular-nums">
+                                S{sIdx + 1}: {formatWeightLabel(s.weight)}×{s.reps}
+                                {s.setMethod !== DEFAULT_SET_METHOD
+                                  ? ` (${getSetMethodLabel(s.setMethod, { short: true })})`
+                                  : ''}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <div className="routine-edit-actions">
                         <button
@@ -479,12 +780,10 @@ function RoutineBoard({
                               setEditError('');
                             } else {
                               setEditingExerciseId(ex.id);
-                              setEditDraft({
-                                weight: String(ex.targetWeight),
-                                sets: String(ex.targetSets),
-                                reps: String(ex.targetReps),
-                                setMethod: ex.setMethod ?? DEFAULT_SET_METHOD,
-                              });
+                              setEditPlannedSets(
+                                getExercisePlannedSets(ex).map((s) => ({ ...s }))
+                              );
+                              setEditRestSeconds(ex.restSeconds ? String(ex.restSeconds) : '');
                               setEditError('');
                             }
                           }}
@@ -524,78 +823,25 @@ function RoutineBoard({
 
                     {isEditingThis && (
                       <div className="routine-inline-edit">
-                        <div className="form-row">
-                          <div className="field-group">
-                            <div className="field-label-row">
-                              <span className="field-label">Carga (kg)</span>
-                              <button
-                                type="button"
-                                className={`zero-weight-toggle ${String(editDraft.weight).trim() === '0' ? 'is-active' : ''}`}
-                                aria-pressed={String(editDraft.weight).trim() === '0'}
-                                onClick={() =>
-                                  setEditDraft((prev) => ({
-                                    ...prev,
-                                    weight: String(prev.weight).trim() === '0' ? '' : '0',
-                                  }))
-                                }
-                              >
-                                Sem carga
-                              </button>
-                            </div>
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              step="0.5"
-                              min="0"
-                              max="1000"
-                              className="input-control"
-                              value={editDraft.weight}
-                              onChange={(e) =>
-                                setEditDraft((prev) => ({ ...prev, weight: e.target.value }))
-                              }
-                            />
-                          </div>
-                          <div className="field-group">
-                            <span className="field-label">Séries</span>
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              min="1"
-                              max="50"
-                              className="input-control"
-                              value={editDraft.sets}
-                              onChange={(e) =>
-                                setEditDraft((prev) => ({ ...prev, sets: e.target.value }))
-                              }
-                            />
-                          </div>
-                          <div className="field-group">
-                            <span className="field-label">Reps</span>
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              min="1"
-                              max="200"
-                              className="input-control"
-                              value={editDraft.reps}
-                              onChange={(e) =>
-                                setEditDraft((prev) => ({ ...prev, reps: e.target.value }))
-                              }
-                            />
-                          </div>
-                        </div>
-                        <div className="field-group" style={{ marginTop: '0.5rem' }}>
-                          <span className="field-label">Método de Série</span>
+                        <SetPlanEditor
+                          sets={editPlannedSets}
+                          onChange={setEditPlannedSets}
+                          baseWeight={ex.targetWeight}
+                        />
+                        <div className="field-group">
+                          <label className="field-label" htmlFor={`routine-edit-rest-${ex.id}`}>
+                            Descanso sugerido
+                          </label>
                           <select
+                            id={`routine-edit-rest-${ex.id}`}
                             className="input-control"
-                            value={editDraft.setMethod}
-                            onChange={(e) =>
-                              setEditDraft((prev) => ({ ...prev, setMethod: e.target.value }))
-                            }
+                            value={editRestSeconds}
+                            onChange={(e) => setEditRestSeconds(e.target.value)}
                           >
-                            {SET_METHODS.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.label}
+                            <option value="">Padrão (livre)</option>
+                            {REST_TIME_OPTIONS.map((sec) => (
+                              <option key={sec} value={String(sec)}>
+                                {sec} segundos
                               </option>
                             ))}
                           </select>
@@ -608,10 +854,8 @@ function RoutineBoard({
                             onClick={() => {
                               const res = onUpdateExercise?.(selectedDay, ex.id, {
                                 exercise: ex.exercise,
-                                targetWeight: editDraft.weight,
-                                targetSets: editDraft.sets,
-                                targetReps: editDraft.reps,
-                                setMethod: editDraft.setMethod,
+                                plannedSets: editPlannedSets,
+                                restSeconds: editRestSeconds || undefined,
                               });
                               if (res && !res.ok) {
                                 const firstErr = Object.values(res.errors ?? {})[0];
@@ -623,7 +867,7 @@ function RoutineBoard({
                             }}
                           >
                             <Check size={14} aria-hidden="true" />
-                            Salvar
+                            Salvar Séries
                           </button>
                           <button
                             type="button"
@@ -646,9 +890,23 @@ function RoutineBoard({
 
           <form className="routine-add-form" onSubmit={handleAddToDay}>
             <div className="field-group">
-              <label className="field-label" htmlFor="routine-add-exercise">
-                Adicionar exercício em {selectedDayMeta.short}
-              </label>
+              <div className="field-label-row">
+                <label className="field-label" htmlFor="routine-add-exercise">
+                  Adicionar exercício em {selectedDayMeta.short}
+                </label>
+                <button
+                  type="button"
+                  className={`zero-weight-toggle ${usePerSetAdd ? 'is-active' : ''}`}
+                  aria-pressed={usePerSetAdd}
+                  onClick={togglePerSetAdd}
+                >
+                  <SlidersHorizontal
+                    size={11}
+                    style={{ marginRight: '0.25rem', verticalAlign: '-1px' }}
+                  />
+                  Personalizar por série
+                </button>
+              </div>
               <select
                 id="routine-add-exercise"
                 className="input-control"
@@ -685,80 +943,109 @@ function RoutineBoard({
               )}
             </div>
 
-            <div className="form-row">
-              <div className="field-group">
-                <div className="field-label-row">
-                  <label className="field-label" htmlFor="routine-target-weight">
-                    Carga inicial (kg)
-                  </label>
-                  <button
-                    type="button"
-                    className={`zero-weight-toggle ${String(targetWeight).trim() === '0' ? 'is-active' : ''}`}
-                    aria-pressed={String(targetWeight).trim() === '0'}
-                    onClick={() =>
-                      setTargetWeight((v) => (String(v).trim() === '0' ? '40' : '0'))
-                    }
-                  >
-                    Sem carga
-                  </button>
+            {usePerSetAdd ? (
+              <SetPlanEditor
+                sets={plannedSetsDraft}
+                onChange={setPlannedSetsDraft}
+                baseWeight={Number(targetWeight) || 60}
+              />
+            ) : (
+              <>
+                <div className="form-row">
+                  <div className="field-group">
+                    <div className="field-label-row">
+                      <label className="field-label" htmlFor="routine-target-weight">
+                        Carga inicial (kg)
+                      </label>
+                      <button
+                        type="button"
+                        className={`zero-weight-toggle ${String(targetWeight).trim() === '0' ? 'is-active' : ''}`}
+                        aria-pressed={String(targetWeight).trim() === '0'}
+                        onClick={() =>
+                          setTargetWeight((v) => (String(v).trim() === '0' ? '40' : '0'))
+                        }
+                      >
+                        Sem carga
+                      </button>
+                    </div>
+                    <input
+                      id="routine-target-weight"
+                      type="number"
+                      inputMode="decimal"
+                      step="0.5"
+                      min="0"
+                      max="1000"
+                      className="input-control"
+                      value={targetWeight}
+                      onChange={(e) => setTargetWeight(e.target.value)}
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="routine-target-sets">
+                      Séries
+                    </label>
+                    <input
+                      id="routine-target-sets"
+                      type="number"
+                      inputMode="numeric"
+                      min="1"
+                      max="50"
+                      className="input-control"
+                      value={targetSets}
+                      onChange={(e) => setTargetSets(e.target.value)}
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="routine-target-reps">
+                      Reps
+                    </label>
+                    <input
+                      id="routine-target-reps"
+                      type="number"
+                      inputMode="numeric"
+                      min="1"
+                      max="200"
+                      className="input-control"
+                      value={targetReps}
+                      onChange={(e) => setTargetReps(e.target.value)}
+                    />
+                  </div>
                 </div>
-                <input
-                  id="routine-target-weight"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.5"
-                  min="0"
-                  max="1000"
-                  className="input-control"
-                  value={targetWeight}
-                  onChange={(e) => setTargetWeight(e.target.value)}
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label" htmlFor="routine-target-sets">
-                  Séries
-                </label>
-                <input
-                  id="routine-target-sets"
-                  type="number"
-                  inputMode="numeric"
-                  min="1"
-                  max="50"
-                  className="input-control"
-                  value={targetSets}
-                  onChange={(e) => setTargetSets(e.target.value)}
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label" htmlFor="routine-target-reps">
-                  Reps
-                </label>
-                <input
-                  id="routine-target-reps"
-                  type="number"
-                  inputMode="numeric"
-                  min="1"
-                  max="200"
-                  className="input-control"
-                  value={targetReps}
-                  onChange={(e) => setTargetReps(e.target.value)}
-                />
-              </div>
-            </div>
+
+                <div className="field-group">
+                  <label className="field-label" htmlFor="routine-target-method">
+                    Método de Série
+                  </label>
+                  <select
+                    id="routine-target-method"
+                    className="input-control"
+                    value={targetMethod}
+                    onChange={(e) => setTargetMethod(e.target.value)}
+                  >
+                    {SET_METHODS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
 
             <div className="field-group">
-              <label className="field-label" htmlFor="routine-target-method">
-                Método de Série
+              <label className="field-label" htmlFor="routine-target-rest">
+                Descanso sugerido (opcional)
               </label>
               <select
-                id="routine-target-method"
+                id="routine-target-rest"
                 className="input-control"
-                value={targetMethod}
-                onChange={(e) => setTargetMethod(e.target.value)}
+                value={targetRest}
+                onChange={(e) => setTargetRest(e.target.value)}
               >
-                {SET_METHODS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
+                <option value="">Padrão (livre)</option>
+                {REST_TIME_OPTIONS.map((sec) => (
+                  <option key={sec} value={String(sec)}>
+                    {sec} segundos
                   </option>
                 ))}
               </select>
@@ -853,6 +1140,8 @@ function RoutineBoard({
               const defaults = resolveExerciseDefaults(item, prMap);
               const completedWorkout =
                 completion.completedByExercise.get(item.exercise.toLowerCase()) ?? null;
+              const loggedSetsToday =
+                completion.completedSetsByExercise.get(item.exercise.toLowerCase()) ?? 0;
 
               return (
                 <RoutineExerciseCard
@@ -860,7 +1149,9 @@ function RoutineBoard({
                   item={item}
                   defaults={defaults}
                   completedWorkout={completedWorkout}
+                  loggedSetsToday={loggedSetsToday}
                   onComplete={onLogWorkout}
+                  onStartRestTimer={onStartRestTimer}
                 />
               );
             })}

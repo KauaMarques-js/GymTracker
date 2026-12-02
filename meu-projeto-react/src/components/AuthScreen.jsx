@@ -3,6 +3,8 @@ import { Dumbbell, Eye, EyeOff, LogIn, UserPlus, Mail, ArrowLeft } from 'lucide-
 
 function AuthScreen({ onSignIn, onSignUp, onResetPassword }) {
   const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'forgot'
+  const [role, setRole] = useState('student');
+  const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -48,6 +50,11 @@ function AuthScreen({ onSignIn, onSignUp, onResetPassword }) {
       return;
     }
 
+    if (isSignup && displayName.trim().length < 2) {
+      setError('Informe seu nome (mínimo 2 caracteres).');
+      return;
+    }
+
     if (password.length < 6) {
       setError('A senha deve ter pelo menos 6 caracteres.');
       return;
@@ -61,7 +68,7 @@ function AuthScreen({ onSignIn, onSignUp, onResetPassword }) {
     setSubmitting(true);
     try {
       if (isSignup) {
-        const res = await onSignUp(cleanEmail, password);
+        const res = await onSignUp(cleanEmail, password, { role, displayName });
         if (!res.ok) {
           setError(res.error);
         } else if (res.needsConfirmation) {
@@ -136,6 +143,53 @@ function AuthScreen({ onSignIn, onSignUp, onResetPassword }) {
         )}
 
         <form className="form-stack" onSubmit={handleSubmit} noValidate>
+          {isSignup && (
+            <>
+              <div className="field-group">
+                <span className="field-label">Tipo de conta</span>
+                <div className="segmented-control" role="radiogroup" aria-label="Tipo de conta">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={role === 'student'}
+                    className={`segmented-btn ${role === 'student' ? 'is-active' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setRole('student')}
+                  >
+                    Aluno
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={role === 'trainer'}
+                    className={`segmented-btn ${role === 'trainer' ? 'is-active' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setRole('trainer')}
+                  >
+                    Personal Trainer
+                  </button>
+                </div>
+              </div>
+
+              <div className="field-group">
+                <label className="field-label" htmlFor="auth-display-name">
+                  Seu nome
+                </label>
+                <input
+                  id="auth-display-name"
+                  type="text"
+                  autoComplete="name"
+                  className="input-control"
+                  placeholder={role === 'trainer' ? 'Ex: Personal Kauã' : 'Ex: João Silva'}
+                  maxLength={80}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  required
+                />
+              </div>
+            </>
+          )}
+
           <div className="field-group">
             <label className="field-label" htmlFor="auth-email">
               E-mail

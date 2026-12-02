@@ -24,7 +24,7 @@ function playBeep() {
   }
 }
 
-function RestTimer({ autoStartTrigger = 0 }) {
+function RestTimer({ autoStartTrigger = 0, autoStartSeconds = null }) {
   const [duration, setDuration] = useState(90);
   const [secondsLeft, setSecondsLeft] = useState(90);
   const [isRunning, setIsRunning] = useState(false);
@@ -34,11 +34,18 @@ function RestTimer({ autoStartTrigger = 0 }) {
   useEffect(() => {
     if (autoStartTrigger > 0 && autoStartTrigger !== lastTriggerRef.current) {
       lastTriggerRef.current = autoStartTrigger;
-      setSecondsLeft(duration);
+      const targetSeconds =
+        Number.isInteger(autoStartSeconds) &&
+        autoStartSeconds >= 10 &&
+        autoStartSeconds <= 600
+          ? autoStartSeconds
+          : duration;
+      setDuration(targetSeconds);
+      setSecondsLeft(targetSeconds);
       setIsFinished(false);
       setIsRunning(true);
     }
-  }, [autoStartTrigger, duration]);
+  }, [autoStartTrigger, autoStartSeconds, duration]);
 
   useEffect(() => {
     if (!isRunning) return undefined;
